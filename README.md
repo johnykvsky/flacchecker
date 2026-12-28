@@ -8,7 +8,7 @@ Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 [![CI](https://github.com/johnykvsky/spekrust/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnykvsky/spekrust/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjohnykvsky%2Fspekrust%2Fmain%2FCargo.toml&query=%24.package.version&prefix=v&label=version&color=brightgreen)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-orange)
+![Rust 1.97.1+](https://img.shields.io/badge/rust-1.97.1%2B-orange)
 ![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey)
 ![GUI: egui](https://img.shields.io/badge/GUI-egui-blue)
 
@@ -174,7 +174,7 @@ The limits are at the top of `src/verdict.rs`.
 
 ## Install
 
-Needs Rust 1.95 or newer.
+Needs Rust 1.97.1 or newer.
 
     make build
     make install

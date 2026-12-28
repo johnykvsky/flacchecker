@@ -2,8 +2,8 @@
 name = "spekrust"
 version = "0.0.5"
 edition = "2024"
-# What eframe 0.38 needs. CI checks that this version still builds.
-rust-version = "1.95"
+# What wavicle 0.2 needs. CI checks that this version still builds.
+rust-version = "1.97.1"
 description = "Finds fake lossless music files and measures their dynamics"
 license = "MIT"
 
