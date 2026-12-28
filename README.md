@@ -16,8 +16,8 @@ Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 
 **Spekrust or [Spek](https://github.com/alexkay/spek)?** Spek draws a spectrogram and leaves
 the judging to you. Spekrust draws one too, but also tells whether the file is a fake, checks
-it for damage, measures DR and loudness, and does whole folders at once. Spek reads more
-formats and has more settings for the picture.
+it for damage, measures DR and loudness, compares two files side by side, and does whole
+folders at once. Spek reads more formats and has more settings for the picture.
 [More, with a benchmark](#compared-with-spek)
 
 ## What it finds
@@ -60,8 +60,9 @@ MP3 files with 320 kbit/s.
     spekrust --scan --json FILE or FOLDER...
 
 Drop a file on the window, or open it with the first button. Point at the spectrogram to
-see time, frequency and loudness there. F1 or the question mark explains the verdicts.
-Files are only read, never changed.
+see time, frequency and loudness there. The line near its top is the highest frequency that
+such a file can hold: good files often reach it, most lossy ones stop below. F1 or the
+question mark explains the verdicts. Files are only read, never changed.
 
 For stereo files you can choose to see both channels, or only the left or right one. The
 verdict always covers both.
@@ -100,7 +101,8 @@ no shared code and no connection to that project.
 | | Spekrust | Spek |
 |---|---|---|
 | Purpose | Tells whether a file is really lossless | Shows a spectrogram, you judge it |
-| Files | The most common formats, whole folders at once | Nearly every audio format, one file at a time |
+| Formats | [The common ones](#formats), lossless and lossy | Nearly every audio format |
+| Files at once | One, two side by side, or whole folders | One |
 | Verdict, checksum, DR, loudness | Yes | No |
 | Command line results, JSON | Yes | No |
 | Spectrogram | Choice of channel, other settings are fixed | Choice of window size, range, colours and channel |
