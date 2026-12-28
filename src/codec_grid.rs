@@ -74,8 +74,9 @@ pub struct Segment {
     pub right: Vec<f32>,
 }
 
-/// The best grid for each codec, strongest first.
-pub fn detect(segments: &[Segment]) -> Vec<Grid> {
+/// The best grid for each codec, strongest first. With `threads` it uses several,
+/// with the same result.
+pub fn detect(segments: &[Segment], threads: bool) -> Vec<Grid> {
     let segments: Vec<_> = segments
         .iter()
         .filter(|s| s.left.len() == SEGMENT_LEN)
@@ -106,10 +107,34 @@ pub fn detect(segments: &[Segment]) -> Vec<Grid> {
                 .map(|(l, r)| (l + r) * std::f32::consts::FRAC_1_SQRT_2)
                 .collect()
         };
-        for (channel, sound) in [&segment.left, &middle].into_iter().enumerate() {
-            add(&mut sums[0], channel, segment.start, &mp3.fill(sound));
-            for (sums, mdct) in sums[1..].iter_mut().zip([&sine, &kaiser, &vorbis]) {
-                add(sums, channel, segment.start, &mdct.fill(sound));
+        let fill = &|codec: usize, channel: usize| {
+            let sound = [&segment.left, &middle][channel];
+            match codec {
+                0 => mp3.fill(sound),
+                1 => sine.fill(sound),
+                2 => kaiser.fill(sound),
+                _ => vorbis.fill(sound),
+            }
+        };
+        let jobs = (0..sums.len()).flat_map(|codec| [(codec, 0), (codec, 1)]);
+        if threads {
+            std::thread::scope(|scope| {
+                let jobs = jobs.map(|(codec, channel)| {
+                    let job = scope.spawn(move || fill(codec, channel));
+                    (codec, channel, job)
+                });
+                // All have to start before the first one is waited for.
+                for (codec, channel, job) in jobs.collect::<Vec<_>>() {
+                    match job.join() {
+                        Ok(fill) => add(&mut sums[codec], channel, segment.start, &fill),
+                        Err(crash) => std::panic::resume_unwind(crash),
+                    }
+                }
+            });
+        } else {
+            for (codec, channel) in jobs {
+                let fill = fill(codec, channel);
+                add(&mut sums[codec], channel, segment.start, &fill);
             }
         }
     }
@@ -556,22 +581,28 @@ mod tests {
                 .collect(),
             right: Vec::new(),
         };
-        let best = detect(&[piece(&decoded)])[0];
+        let grids = |threads| {
+            let grids = detect(&[piece(&decoded)], threads);
+            let exact = |g: &Grid| (g.codec, g.score.to_bits(), g.offset);
+            grids.iter().map(exact).collect::<Vec<_>>()
+        };
+        assert_eq!(grids(true), grids(false));
+        let best = detect(&[piece(&decoded)], true)[0];
         assert_eq!(best.codec, Codec::Aac);
         assert!(best.score > 50.0, "{best:?}");
         assert_eq!(best.offset, (5000 + AAC_HOP - 300) % AAC_HOP);
-        let clean = detect(&[piece(&source)])[0];
+        let clean = detect(&[piece(&source)], false)[0];
         assert!(clean.score < 7.0, "{clean:?}");
     }
 
     #[test]
     fn too_little_sound_is_no_problem() {
-        assert!(detect(&[]).is_empty());
+        assert!(detect(&[], false).is_empty());
         let short = Segment {
             start: 0,
             left: vec![1.0; 100],
             right: vec![],
         };
-        assert!(detect(&[short]).is_empty());
+        assert!(detect(&[short], false).is_empty());
     }
 }

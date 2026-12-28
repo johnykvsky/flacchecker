@@ -361,7 +361,7 @@ fn crc8(data: &[u8]) -> u8 {
 }
 
 /// Some taggers put an MP3 tag in front. Players skip it, claxon does not.
-fn id3_len(file: &mut File) -> std::io::Result<u64> {
+pub fn id3_len(file: &mut File) -> std::io::Result<u64> {
     let mut head = Vec::new();
     file.take(10).read_to_end(&mut head)?;
     Ok(match head[..] {

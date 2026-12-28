@@ -52,16 +52,35 @@ impl Analyser {
 
     /// Calls `each` with the power of every line, the mean of two channels.
     pub fn run(&mut self, sound: &[[f32; 2]], mut each: impl FnMut(usize, f32)) {
-        for ((out, x), window) in self.buffer.iter_mut().zip(sound).zip(&self.window) {
-            *out = Complex32::new(x[0], x[1]) * window;
-        }
-        self.fft
-            .process_with_scratch(&mut self.buffer, &mut self.scratch);
+        self.transform(sound);
         let len = self.buffer.len();
         for k in 0..len / 2 {
             let mirror = self.buffer[(len - k) % len];
             each(k, (self.buffer[k].norm_sqr() + mirror.norm_sqr()) / 4.0);
         }
+    }
+
+    /// Like `run`, but with the mean, the first and the second channel.
+    pub fn run_apart(&mut self, sound: &[[f32; 2]], mut each: impl FnMut(usize, [f32; 3])) {
+        self.transform(sound);
+        let len = self.buffer.len();
+        for k in 0..len / 2 {
+            let (line, mirror) = (self.buffer[k], self.buffer[(len - k) % len]);
+            let mean = (line.norm_sqr() + mirror.norm_sqr()) / 4.0;
+            // Both channels went through one FFT, as the two parts of a complex
+            // number. This takes them apart again.
+            let first = (line + mirror.conj()).norm_sqr() / 4.0;
+            let second = (line - mirror.conj()).norm_sqr() / 4.0;
+            each(k, [mean, first, second]);
+        }
+    }
+
+    fn transform(&mut self, sound: &[[f32; 2]]) {
+        for ((out, x), window) in self.buffer.iter_mut().zip(sound).zip(&self.window) {
+            *out = Complex32::new(x[0], x[1]) * window;
+        }
+        self.fft
+            .process_with_scratch(&mut self.buffer, &mut self.scratch);
     }
 }
 

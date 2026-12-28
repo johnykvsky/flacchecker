@@ -2,7 +2,7 @@
 
 mod support;
 
-use spekrust::analysis::{Checksum, Spectrogram, spectrogram};
+use spekrust::analysis::{Channel, Checksum, Spectrogram, spectrogram};
 use spekrust::scan::{self, Event};
 use spekrust::verdict::{Report, Verdict};
 use std::f64::consts::TAU;
@@ -14,7 +14,7 @@ use support::{noise, write, write_with};
 const SECONDS: usize = 44_100;
 
 fn check(path: &Path) -> Result<Report, String> {
-    scan::check(path, &AtomicBool::new(false))
+    scan::check(path, &AtomicBool::new(false), false)
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn verdicts_work_with_32_bits() {
     let report = check(&file).unwrap();
     assert_eq!(report.verdict, Verdict::Clean, "{:?}", report.reasons);
     assert!((report.measured.peak_db.unwrap() + 12.2).abs() < 0.2);
-    assert!(spectrogram(&file, 100, 64, &AtomicBool::new(false)).is_ok());
+    assert!(spectrogram(&file, 100, 64, Channel::Both, &AtomicBool::new(false)).is_ok());
     let whole = std::fs::read(&file).unwrap();
 
     write(&file, 44_100, 32, &shifted(16));
@@ -138,7 +138,7 @@ fn the_picture_has_the_wanted_size() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("a.flac");
     write(&file, 44_100, 16, &noise(10 * SECONDS, 8000));
-    let picture = spectrogram(&file, 100, 64, &AtomicBool::new(false)).unwrap();
+    let picture = spectrogram(&file, 100, 64, Channel::Both, &AtomicBool::new(false)).unwrap();
     assert_eq!((picture.width, picture.height), (100, 64));
     assert_eq!(picture.levels.len(), 6400);
     assert!((picture.seconds - 10.0).abs() < 1e-9);
@@ -155,7 +155,7 @@ fn a_short_file_has_no_empty_columns() {
     let file = dir.path().join("a.flac");
     for len in [5000, SECONDS, 3 * SECONDS + 7] {
         write(&file, 44_100, 16, &noise(len, 8000));
-        let picture = spectrogram(&file, 900, 256, &AtomicBool::new(false)).unwrap();
+        let picture = spectrogram(&file, 900, 256, Channel::Both, &AtomicBool::new(false)).unwrap();
         assert_eq!(picture.width, 900);
         assert!((0..900).all(|column| !is_empty(&picture, column)));
     }
@@ -168,7 +168,7 @@ fn the_picture_is_sharp() {
     let sine = |i: usize| (20_000.0 * (i as f64 * 10_000.0 * TAU / 44_100.0).sin()) as i32;
     let sound: Vec<_> = (0..3 * SECONDS).map(|i| [sine(i); 2]).collect();
     write(&file, 44_100, 16, &sound);
-    let picture = spectrogram(&file, 100, 512, &AtomicBool::new(false)).unwrap();
+    let picture = spectrogram(&file, 100, 512, Channel::Both, &AtomicBool::new(false)).unwrap();
     let level = |hz: f32| {
         let row = 511 - (hz / 22_050.0 * 512.0) as usize;
         picture.levels[row * picture.width + 50]
@@ -199,7 +199,7 @@ fn reading_goes_on_after_a_broken_place() {
         let damage = m.damage.as_ref().unwrap();
         assert!(damage.contains("at 0:02, 1."), "{damage}");
 
-        let picture = spectrogram(&file, 100, 64, &AtomicBool::new(false)).unwrap();
+        let picture = spectrogram(&file, 100, 64, Channel::Both, &AtomicBool::new(false)).unwrap();
         assert_eq!(picture.width, 100);
         for (column, empty) in [(10, false), (50, false), (65, true), (90, false)] {
             assert_eq!(is_empty(&picture, column), empty, "column {column}");
@@ -208,7 +208,7 @@ fn reading_goes_on_after_a_broken_place() {
         // Cut off: the rest of the picture stays empty.
         std::fs::write(&file, &whole[..place(5)]).unwrap();
         assert!((check(&file).unwrap().measured.seconds - 5.0).abs() < 0.1);
-        let picture = spectrogram(&file, 100, 64, &AtomicBool::new(false)).unwrap();
+        let picture = spectrogram(&file, 100, 64, Channel::Both, &AtomicBool::new(false)).unwrap();
         assert_eq!(picture.width, 100);
         assert!((picture.seconds - 10.0).abs() < 1e-9);
         assert!(!is_empty(&picture, 45) && is_empty(&picture, 55));
@@ -245,7 +245,8 @@ fn lossy_formats_are_measured_but_not_judged() {
         assert_eq!((m.format, m.sample_rate, m.channels), (format, 44_100, 2));
         assert!((m.seconds - 1.0).abs() < 0.05, "{name}: {}", m.seconds);
         assert!(m.lufs.unwrap() > -40.0 && m.peak_db.unwrap() < 3.0);
-        let picture = spectrogram(&data(name), 100, 64, &AtomicBool::new(false)).unwrap();
+        let picture =
+            spectrogram(&data(name), 100, 64, Channel::Both, &AtomicBool::new(false)).unwrap();
         assert_eq!(picture.width, 100);
         assert!((0..100).all(|column| !is_empty(&picture, column)));
     }
@@ -260,6 +261,80 @@ fn other_lossless_formats_are_judged() {
     assert_eq!((ogg.format, ogg.bits), ("Ogg FLAC", 16));
     assert_eq!((ogg.checksum, ogg.damage), (Checksum::Matches, None));
     assert_eq!((alac.seconds, alac.peak_db), (ogg.seconds, ogg.peak_db));
+}
+
+#[test]
+fn wavpack_is_judged() {
+    let alac = check(&data("alac.m4a")).unwrap().measured;
+    let report = check(&data("lossless.wv")).unwrap();
+    let m = &report.measured;
+    assert_eq!((m.format, m.bits, m.used_bits), ("WavPack", 16, 16));
+    assert_eq!((m.checksum, &m.damage), (Checksum::InParts, &None));
+    // The same sound in another format.
+    assert_eq!(
+        (m.seconds, m.peak_db, m.lufs),
+        (alac.seconds, alac.peak_db, alac.lufs)
+    );
+    assert!(!report.notes.iter().any(|n| n.contains("checksum")));
+}
+
+/// From the tests of ape-decoder (MIT), made with Monkey's Audio: 3 seconds in 2 frames.
+#[test]
+fn ape_is_judged() {
+    let m = check(&data("lossless.ape")).unwrap().measured;
+    assert_eq!((m.format, m.bits, m.channels), ("APE", 16, 2));
+    assert_eq!((m.checksum, m.damage), (Checksum::InParts, None));
+    assert_eq!(m.seconds, 3.0);
+}
+
+#[test]
+fn damage_in_wavpack_and_ape_is_found() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["lossless.wv", "lossless.ape"] {
+        let file = dir.path().join(name);
+        let whole = std::fs::read(data(name)).unwrap();
+        let good = check(&data(name)).unwrap().measured;
+
+        // A tag in front, and one behind.
+        let mut tagged = b"ID3\x04\0\0\0\0\x01\x02".to_vec();
+        tagged.extend([7; 130]);
+        tagged.extend(&whole);
+        tagged.extend([b"TAG".as_slice(), &[32; 125]].concat());
+        // Found by its content, whatever it is called.
+        let renamed = dir.path().join("a.flac");
+        std::fs::write(&renamed, tagged).unwrap();
+        let m = check(&renamed).unwrap().measured;
+        assert_eq!((m.damage, m.seconds), (None, good.seconds), "{name}");
+
+        // In the first part: what comes after it is still read.
+        let mut flipped = whole.clone();
+        flipped[whole.len() / 4] ^= 1;
+        std::fs::write(&file, flipped).unwrap();
+        let report = check(&file).unwrap();
+        assert_eq!(report.verdict, Verdict::Damaged, "{name}");
+        assert_eq!(report.measured.seconds, good.seconds, "{name}");
+
+        std::fs::write(&file, &whole[..whole.len() - 1000]).unwrap();
+        assert_eq!(check(&file).unwrap().verdict, Verdict::Damaged, "{name}");
+        std::fs::write(&file, b"no music at all").unwrap();
+        assert!(check(&file).is_err(), "{name}");
+    }
+}
+
+/// Nothing protects the header of an APE file.
+#[test]
+fn an_ape_file_with_a_broken_header_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a.ape");
+    let whole = std::fs::read(data("lossless.ape")).unwrap();
+    // The number of frames, and the sample rate.
+    for (at, problem) in [(64, "number of frames"), (72, "sample rate")] {
+        let mut broken = whole.clone();
+        broken[at + 2] = 0x70;
+        std::fs::write(&file, broken).unwrap();
+        let e = check(&file).err().unwrap();
+        assert!(e.contains(problem), "{e}");
+    }
 }
 
 /// `kind` is 1 for whole numbers and 3 for floats.

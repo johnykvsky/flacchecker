@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 pub const HELP: &str = "\
 Finds fake lossless music files and measures their dynamics.
-Reads FLAC, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
+Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 
   spekrust [FILE or FOLDER]...           open the window
   spekrust --scan FILE or FOLDER...      print the results

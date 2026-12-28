@@ -1,8 +1,12 @@
 mod app;
+mod atomic_file;
 mod cli;
+mod save;
+mod state;
 mod theme;
 
 use eframe::egui::ViewportBuilder;
+use state::{State, Stored};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -46,10 +50,19 @@ fn main() -> ExitCode {
     if scan {
         return cli::run(&paths, json);
     }
+    let path = state::state_folder(APP_ID).join("state.toml");
+    let (state, problem) = Stored::<State>::load(path);
+    if let Some(problem) = problem {
+        eprintln!("Starting with the usual window size: {problem}");
+        state.set_aside();
+    }
     let mut viewport = ViewportBuilder::default()
         .with_title("Spekrust")
-        .with_app_id(APP_ID)
-        .with_inner_size([1100.0, 760.0])
+        .with_app_id(APP_ID);
+    viewport = state
+        .value
+        .window
+        .apply(viewport)
         .with_min_inner_size([640.0, 480.0]);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON) {
         viewport = viewport.with_icon(icon);
@@ -63,7 +76,12 @@ fn main() -> ExitCode {
         options,
         Box::new(move |cc| {
             let theme = theme::System::follow(&cc.egui_ctx);
-            Ok(Box::new(app::App::new(&cc.egui_ctx, paths, Some(theme))))
+            Ok(Box::new(app::App::new(
+                &cc.egui_ctx,
+                paths,
+                Some(theme),
+                Some(state),
+            )))
         }),
     );
     match result {

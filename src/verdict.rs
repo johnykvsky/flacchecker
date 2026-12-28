@@ -255,6 +255,7 @@ mod tests {
             edge: edge(21_400.0, 40.0),
             grids: grid(4.0),
             spectrum: vec![],
+            sides: Default::default(),
         }
     }
 

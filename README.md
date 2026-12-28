@@ -3,7 +3,7 @@
 # Spekrust
 
 Finds fake lossless music files, shows their spectrogram and measures their dynamics.
-Reads FLAC, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
+Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 
 [![CI](https://github.com/johnykvsky/spekrust/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnykvsky/spekrust/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjohnykvsky%2Fspekrust%2Fmain%2FCargo.toml&query=%24.package.version&prefix=v&label=version&color=brightgreen)
@@ -12,12 +12,12 @@ Reads FLAC, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 ![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey)
 ![GUI: egui](https://img.shields.io/badge/GUI-egui-blue)
 
-![The window: a list of checked files with their verdicts, and the spectrogram of an MP3](screenshot.png)
+![One file: the verdict, the numbers behind it, and the spectrogram of a fake](screenshot.png)
 
 **Spekrust or [Spek](https://github.com/alexkay/spek)?** Spek draws a spectrogram and leaves
 the judging to you. Spekrust draws one too, but also tells whether the file is a fake, checks
 it for damage, measures DR and loudness, and does whole folders at once. Spek reads more
-formats, has more settings for the picture and can save it.
+formats and has more settings for the picture.
 [More, with a benchmark](#compared-with-spek)
 
 ## What it finds
@@ -41,6 +41,7 @@ is still lossless.
 | Format | Files | What you get |
 |---|---|---|
 | FLAC | `.flac`, `.oga`, `.ogg` | Everything, also the checksum of the sound |
+| WavPack, APE | `.wv`, `.ape` | Everything: each part of the sound has its own checksum |
 | ALAC, WAV, AIFF | `.m4a`, `.wav`, `.aif`, `.aiff`, `.aifc` | Everything but a checksum: they have none, so some damage does not show |
 | MP3, MP2, AAC, Ogg Vorbis | `.mp3`, `.mp2`, `.m4a`, `.aac`, `.ogg` | Spectrogram, cutoff, dynamics and loudness, but no verdict |
 
@@ -58,9 +59,28 @@ MP3 files with 320 kbit/s.
     spekrust --scan FILE or FOLDER...      print the results
     spekrust --scan --json FILE or FOLDER...
 
-In the window: drop files or folders, click a column title to sort, and use the arrow and
-page keys to move through the list. F1 or the question mark explains the verdicts. Files
-are only read, never changed.
+Drop a file on the window, or open it with the first button. Point at the spectrogram to
+see time, frequency and loudness there. F1 or the question mark explains the verdicts.
+Files are only read, never changed.
+
+For stereo files you can choose to see both channels, or only the left or right one. The
+verdict always covers both.
+
+The disk button, or Ctrl+S, saves the results as a PNG picture, also of a comparison.
+
+To compare two files, drop both, or select them with the second button. Both share the same
+scales, and clear differences are highlighted. Escape goes back.
+
+![Two files side by side: the original, and an MP3 made from it](screenshot-compare.png)
+
+The third button checks a whole folder, as does dropping one: a table shows the verdict and
+the numbers for every file. Double-click a file to see its spectrogram. With Ctrl+click you
+can select a second one, and compare the two.
+
+With a file from the folder open, the previous and the next one are at the bottom of the
+window: click them, or use the arrow keys.
+
+![A folder: every file with its verdict, cutoff, dynamics and loudness](screenshot-folder.png)
 
 ![The help: what each verdict and column means](screenshot-help.png)
 
@@ -80,8 +100,8 @@ no shared code and no connection to that project.
 | Files | The most common formats, whole folders at once | Nearly every audio format, one file at a time |
 | Verdict, checksum, DR, loudness | Yes | No |
 | Command line results, JSON | Yes | No |
-| Spectrogram | Fixed settings | Choice of window size, range, colours and channel |
-| Saves the picture | No | Yes, as PNG |
+| Spectrogram | Choice of channel, other settings are fixed | Choice of window size, range, colours and channel |
+| Saves the picture | Yes, as PNG, with the verdict and the numbers | Yes, as PNG |
 
 Time to read one file and calculate a spectrogram with 900 columns, without a window:
 
@@ -97,8 +117,8 @@ Time to read one file and calculate a spectrogram with 900 columns, without a wi
 Spek is faster because it uses two threads. Spekrust uses one, and less CPU time in
 total. It needed 6 MB of memory, Spek about 53 MB.
 
-The full check, which Spek does not have, takes 1.5 seconds for a 4 minute CD track, and
-3.2 seconds for 12 of them, as it checks several files at once.
+The full check, which Spek does not have, takes 1.1 seconds for a 4 minute CD track, and
+2.6 seconds for 12 of them, as it uses several cores.
 
 Measured with FLAC files in December 2026 on a Ryzen 7 5800H: the median of 5 to 15 runs, with generated
 noise and the files already in memory. Spek was version 0.8.5 from its repository, with
@@ -140,9 +160,12 @@ The limits are at the top of `src/verdict.rs`.
   cutoff gives it away, so it is at most "Suspicious".
 - Some genuine recordings have a hard cutoff, for example from 32 kHz DAT.
 - FLAC inside Ogg is read up to 24 bits, all other FLAC up to 32.
-- Opus, APE, WavPack and WMA files are not supported. HE-AAC is not either: some of these
-  files are refused, others are shown with half their sample rate.
-- FLAC files go on after a broken place. In other formats, small damage may not be noticed.
+- Opus and WMA files are not supported. Of AAC, only the plain kind in mono or stereo is:
+  HE-AAC (AAC+), as used by many radio streams, is refused.
+- WavPack is read in mono or stereo, with 16 to 32 bits. Its lossy (hybrid) kind and DSD are
+  refused. APE files need to be made by Monkey's Audio 3.95 or newer, without floating point.
+- In FLAC, WavPack and APE files the check goes on after a broken place. In other formats,
+  small damage may not be noticed.
 
 ## Install
 
@@ -155,4 +178,5 @@ Installs to `~/.local`. `make check` runs the linter and all tests.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The WavPack decoder, [wavicle](https://crates.io/crates/wavicle), is under the
+MPL-2.0.

@@ -20,6 +20,8 @@ const USED_SEGMENTS: usize = 8;
 pub enum Checksum {
     Matches,
     Differs,
+    /// Every part of the sound has its own. Wrong ones are damage.
+    InParts,
     /// The encoder did not store one.
     Missing,
 }
@@ -56,10 +58,23 @@ pub struct Measurements {
     /// Average spectrum in dB, from 0 to half the sample rate.
     #[serde(skip)]
     pub spectrum: Vec<f32>,
+    /// The same for the left and the right channel alone, and where they end.
+    #[serde(skip)]
+    pub sides: [(Vec<f32>, Option<Edge>); 2],
+}
+
+/// Which part of the sound to look at.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Channel {
+    #[default]
+    Both,
+    Left,
+    Right,
 }
 
 /// Fails if the file cannot be opened. Damage further on is a measurement.
-pub fn measure(path: &Path, cancel: &AtomicBool) -> Result<Measurements, String> {
+/// With `threads` it uses several, which is only faster if there are idle cores.
+pub fn measure(path: &Path, cancel: &AtomicBool, threads: bool) -> Result<Measurements, String> {
     let mut source = Source::open(path)?;
     let info = source.info.clone();
     let (rate, channels, bits) = (info.sample_rate, info.channels, info.bits);
@@ -89,7 +104,7 @@ pub fn measure(path: &Path, cancel: &AtomicBool) -> Result<Measurements, String>
             expected as f64 / f64::from(rate),
         ));
     }
-    Ok(meters.finish(&info, damage))
+    Ok(meters.finish(&info, damage, threads))
 }
 
 struct Meters {
@@ -110,7 +125,8 @@ struct Meters {
     analyser: Analyser,
     /// Sound for the next FFT, the first two channels.
     waiting: Vec<[f32; 2]>,
-    power: Vec<f64>,
+    /// Of both channels, the left and the right one.
+    power: [Vec<f64>; 3],
     frames: u32,
     segments: Vec<Segment>,
     /// Distance between the starts of two segments.
@@ -138,7 +154,7 @@ impl Meters {
                 .map_err(|e| format!("cannot measure the loudness: {e}"))?,
             mixed: Vec::new(),
             waiting: Vec::new(),
-            power: vec![0.0; analyser.len() / 2],
+            power: std::array::from_fn(|_| vec![0.0; analyser.len() / 2]),
             analyser,
             frames: 0,
             segments: Vec::new(),
@@ -203,7 +219,11 @@ impl Meters {
                 > 2e-6 * sound.len() as f32
             {
                 let power = &mut self.power;
-                self.analyser.run(sound, |k, p| power[k] += f64::from(p));
+                self.analyser.run_apart(sound, |k, parts| {
+                    for (power, part) in power.iter_mut().zip(parts) {
+                        power[k] += f64::from(part);
+                    }
+                });
                 self.frames += 1;
             }
         }
@@ -254,7 +274,7 @@ impl Meters {
         }
     }
 
-    fn finish(mut self, info: &Info, damage: Option<String>) -> Measurements {
+    fn finish(mut self, info: &Info, damage: Option<String>, threads: bool) -> Measurements {
         let energy = |s: &Segment| {
             let sides = s.left.iter().chain(&s.right);
             sides.map(|x| x * x).sum::<f32>()
@@ -265,14 +285,14 @@ impl Meters {
         self.segments.truncate(USED_SEGMENTS);
 
         let frames = f64::from(self.frames.max(1));
-        let spectrum: Vec<f32> = self
-            .power
-            .iter()
-            .map(|p| spectrum::to_db(p / frames))
-            .collect();
-        let edge = (self.frames > 0)
-            .then(|| spectrum::steepest_edge(&spectrum, self.rate, 10_000.0, f32::MAX))
-            .flatten();
+        let [(spectrum, edge), left, right] = self.power.map(|power| {
+            let lines = power.iter().map(|p| spectrum::to_db(p / frames));
+            let spectrum: Vec<f32> = lines.collect();
+            let edge = (self.frames > 0)
+                .then(|| spectrum::steepest_edge(&spectrum, self.rate, 10_000.0, f32::MAX))
+                .flatten();
+            (spectrum, edge)
+        });
         let drs: Vec<f32> = self.dr.into_iter().filter_map(DrMeter::finish).collect();
         let finite = |x: f64| x.is_finite().then_some(x as f32);
         let full = (1u64 << (self.bits - 1)) as f64;
@@ -288,7 +308,9 @@ impl Meters {
                 bits => self.bits.saturating_sub(bits.trailing_zeros()),
             },
             seconds: self.samples as f64 / rate,
-            checksum: if info.md5 == [0; 16] {
+            checksum: if info.md5 == [0; 16] && info.checked {
+                Checksum::InParts
+            } else if info.md5 == [0; 16] {
                 Checksum::Missing
             } else if self.md5.finalize()[..] == info.md5 {
                 Checksum::Matches
@@ -313,9 +335,10 @@ impl Meters {
             grids: if info.lossy {
                 Vec::new()
             } else {
-                codec_grid::detect(&self.segments)
+                codec_grid::detect(&self.segments, threads)
             },
             spectrum,
+            sides: [left, right],
         }
     }
 }
@@ -327,6 +350,7 @@ pub struct Spectrogram {
     pub height: usize,
     /// How much time all columns are together, also those that stay empty.
     pub seconds: f64,
+    pub sample_rate: u32,
     /// Row by row, the highest frequency first.
     pub levels: Vec<u8>,
 }
@@ -337,6 +361,7 @@ pub fn spectrogram(
     path: &Path,
     width: usize,
     height: usize,
+    channel: Channel,
     cancel: &AtomicBool,
 ) -> Result<Spectrogram, String> {
     let mut source = Source::open(path)?;
@@ -367,6 +392,11 @@ pub fn spectrogram(
         end = at + channels[0].len() as u64;
         let right = channels[1.min(channels.len() - 1)];
         for (&l, &r) in channels[0].iter().zip(right) {
+            let (l, r) = match channel {
+                Channel::Both => (l, r),
+                Channel::Left => (l, l),
+                Channel::Right => (r, r),
+            };
             waiting.push([l as f32 * scale, r as f32 * scale]);
         }
         let mut used = 0;
@@ -427,6 +457,7 @@ pub fn spectrogram(
         width: columns.len(),
         height,
         seconds: seconds * columns.len() as f64 / width as f64,
+        sample_rate: info.sample_rate,
         levels,
     })
 }

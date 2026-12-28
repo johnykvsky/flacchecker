@@ -14,8 +14,9 @@ pub enum Event {
     Checked(PathBuf, Result<Box<Report>, String>),
 }
 
-pub fn check(path: &Path, cancel: &AtomicBool) -> Result<Report, String> {
-    analysis::measure(path, cancel).map(verdict::judge)
+/// `threads`: see [`analysis::measure`].
+pub fn check(path: &Path, cancel: &AtomicBool, threads: bool) -> Result<Report, String> {
+    analysis::measure(path, cancel, threads).map(verdict::judge)
 }
 
 /// Checks files and whole folders. Returns when everything is done or cancelled.
@@ -34,12 +35,14 @@ pub fn run(paths: &[PathBuf], cancel: &AtomicBool, report: impl Fn(Event) + Sync
     report(Event::Found(files.clone()));
     let next = AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    // One or two files leave most cores idle.
+    let idle = files.len() <= threads / 4;
     std::thread::scope(|scope| {
         for _ in 0..threads.min(files.len()) {
             scope.spawn(|| {
                 while let Some(file) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
                     // A crash on one strange file must not end the whole scan.
-                    let result = std::panic::catch_unwind(|| check(file, cancel))
+                    let result = std::panic::catch_unwind(|| check(file, cancel, idle))
                         .unwrap_or_else(|_| Err("the check crashed on this file".into()));
                     if cancel.load(Ordering::Relaxed) {
                         return;

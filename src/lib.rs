@@ -2,6 +2,7 @@
 //! upsampling, padding and damage, and measures the dynamics.
 
 pub mod analysis;
+mod ape;
 pub mod codec_grid;
 pub mod dynamics;
 mod mp3_window;
@@ -10,3 +11,4 @@ pub mod scan;
 pub mod source;
 pub mod spectrum;
 pub mod verdict;
+mod wavpack;

@@ -1,6 +1,6 @@
 [package]
 name = "spekrust"
-version = "0.0.3"
+version = "0.0.5"
 edition = "2024"
 # What eframe 0.38 needs. CI checks that this version still builds.
 rust-version = "1.95"
@@ -18,13 +18,20 @@ rfd = "0.18"
 claxon = "0.4.3"
 # Only for more than 24 bits, which claxon cannot read. claxon is faster.
 flac-codec = { version = "1.3.3", default-features = false }
+# WavPack and APE. Both have no unsafe code.
+wavicle = { version = "0.2", default-features = false, features = ["decode"] }
+ape-decoder = "0.3.2"
 ebur128 = "0.1.11"
 md-5 = "0.11"
 rustfft = "6"
-# All formats but FLAC: it gets some 32-bit FLAC files wrong.
+# All other formats. Not for FLAC: it gets some 32-bit FLAC files wrong.
 symphonia = { version = "0.6.1", default-features = false, features = ["aac", "aiff", "alac", "ape", "flac", "id3v1", "id3v2", "isomp4", "mp2", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# For the window size. Not `toml`: that one loses comments when it writes.
+toml_edit = { version = "0.25", features = ["serde"] }
+# To save pictures. eframe has it anyway, for the icon.
+png = "0.18"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Not used in code. Same version as eframe uses: without this feature the

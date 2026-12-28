@@ -1,8 +1,11 @@
-//! Opens any supported file. FLAC has readers of its own, the rest is decoded by
-//! Symphonia.
+//! Opens any supported file. FLAC, WavPack and APE have readers of their own, the rest
+//! is decoded by Symphonia.
 
+use crate::ape::Ape;
 use crate::reader::{Cancelled, Damage, Reader};
+use crate::wavpack::WavPack;
 use std::fs::File;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use symphonia::core::audio::GenericAudioBufferRef;
@@ -16,13 +19,16 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
 /// What to look for in folders.
-pub const EXTENSIONS: [&str; 11] = [
-    "flac", "wav", "aif", "aiff", "aifc", "m4a", "mp3", "mp2", "aac", "ogg", "oga",
+pub const EXTENSIONS: [&str; 13] = [
+    "flac", "wv", "ape", "wav", "aif", "aiff", "aifc", "m4a", "mp3", "mp2", "aac", "ogg", "oga",
 ];
 
 /// Decoded lossy sound has no bits. It is turned into this many, with room above
 /// for peaks beyond full scale.
 const LOSSY_BITS: u32 = 24;
+
+/// More than any real file has. A broken header can say anything.
+const HIGHEST_RATE: u32 = 2_000_000;
 
 #[derive(Debug, Clone)]
 pub struct Info {
@@ -39,6 +45,9 @@ pub struct Info {
     pub sure: bool,
     /// Of the sound. All zero if the file has none.
     pub md5: [u8; 16],
+    /// Every part has a checksum of its own, which stands in for a missing one of
+    /// the whole sound.
+    pub checked: bool,
 }
 
 pub struct Source {
@@ -48,11 +57,21 @@ pub struct Source {
 
 enum Decoder {
     Flac(Box<Reader>),
+    WavPack(Box<WavPack>),
+    Ape(Box<Ape>),
     Other(Box<Other>),
 }
 
 impl Source {
     pub fn open(path: &Path) -> Result<Self, String> {
+        let source = Self::any(path)?;
+        if source.info.sample_rate > HIGHEST_RATE {
+            return Err("not a readable audio file: impossible sample rate".into());
+        }
+        Ok(source)
+    }
+
+    fn any(path: &Path) -> Result<Self, String> {
         if let Some(reader) = Reader::open(path)? {
             let info = Info {
                 format: "FLAC",
@@ -63,8 +82,17 @@ impl Source {
                 samples: reader.info.samples,
                 sure: true,
                 md5: reader.info.md5sum,
+                checked: false,
             };
             let decoder = Decoder::Flac(Box::new(reader));
+            return Ok(Self { info, decoder });
+        }
+        if let Some((info, wavpack)) = WavPack::open(path)? {
+            let decoder = Decoder::WavPack(Box::new(wavpack));
+            return Ok(Self { info, decoder });
+        }
+        if let Some((info, ape)) = Ape::open(path)? {
+            let decoder = Decoder::Ape(Box::new(ape));
             return Ok(Self { info, decoder });
         }
         let (info, other) = Other::open(path)?;
@@ -81,9 +109,16 @@ impl Source {
     ) -> Result<Option<Damage>, Cancelled> {
         match &mut self.decoder {
             Decoder::Flac(reader) => reader.read(cancel, each),
+            Decoder::WavPack(wavpack) => wavpack.read(&self.info, cancel, each),
+            Decoder::Ape(ape) => ape.read(&self.info, cancel, each),
             Decoder::Other(other) => other.read(&self.info, cancel, each),
         }
     }
+}
+
+/// Young decoders may panic on broken data. That is damage like any other.
+pub fn caught<T>(decode: impl FnOnce() -> T) -> Option<T> {
+    catch_unwind(AssertUnwindSafe(decode)).ok()
 }
 
 struct Other {
@@ -122,9 +157,18 @@ impl Other {
         let Some(CodecParameters::Audio(sound)) = &track.codec_params else {
             return Err("this kind of sound is not supported".into());
         };
+        let aac = sound.codec == codec::CODEC_ID_AAC;
+        if aac && is_he_aac(path, sound, track.id)? {
+            return Err("HE-AAC (AAC+) is not supported, only plain AAC".into());
+        }
         let decoder = symphonia::default::get_codecs()
             .make_audio_decoder(sound, &AudioDecoderOptions::default())
-            .map_err(|e| unreadable(&e))?;
+            .map_err(|e| match e {
+                Error::Unsupported(what) if aac => {
+                    format!("only plain AAC in mono or stereo is supported: {what}")
+                }
+                e => unreadable(&e),
+            })?;
         let (format, lossy) = format(sound, container.format_info().short_name);
         let extra = sound.extra_data.as_deref().unwrap_or_default();
         let bits = match sound.codec {
@@ -151,6 +195,7 @@ impl Other {
             samples,
             sure,
             md5,
+            checked: false,
         };
         let other = Self {
             container,
@@ -225,6 +270,73 @@ impl Other {
     }
 }
 
+/// HE-AAC is AAC with half the sample rate, and a description of the upper half
+/// (SBR) that older players skip. The decoder skips it too, without a word: the
+/// picture would show half the frequencies of the real sound.
+fn is_he_aac(path: &Path, sound: &AudioCodecParameters, track: u32) -> Result<bool, String> {
+    const FRAMES: usize = 60;
+    // An MP4 file may say so: the first five bits are the kind of AAC.
+    let header = sound.extra_data.as_deref().unwrap_or_default();
+    if header.first().is_some_and(|x| matches!(x >> 3, 5 | 29)) {
+        return Ok(true);
+    }
+    let mut container = container(path)?;
+    let (mut seen, mut with) = (0, 0);
+    while let Ok(Some(packet)) = container.next_packet() {
+        if packet.track_id == track {
+            seen += 1;
+            with += usize::from(ends_with_sbr(&packet.data));
+        }
+        if seen == FRAMES {
+            break;
+        }
+    }
+    // Measured: nearly all frames of HE-AAC, and by chance up to 4 in 100 of others.
+    Ok(with * 2 > seen)
+}
+
+/// Whether an AAC frame ends with SBR, or with SBR and some padding. The length of
+/// both is written in front of them, so they can be found from the end, without
+/// decoding the rest.
+fn ends_with_sbr(frame: &[u8]) -> bool {
+    // A frame ends with three ones, and zeros up to the next byte.
+    let Some(last) = frame.iter().rposition(|&x| x != 0) else {
+        return false;
+    };
+    let end = last * 8 + 8 - frame[last].trailing_zeros() as usize;
+    if end < 3 || bits(frame, end - 3, 3) != 7 {
+        return false;
+    }
+    fillers(frame, end - 3).any(|(start, kind)| match kind {
+        0xD | 0xE => true,
+        0 | 1 => fillers(frame, start).any(|(_, kind)| matches!(kind, 0xD | 0xE)),
+        _ => false,
+    })
+}
+
+fn bits(data: &[u8], at: usize, count: usize) -> u32 {
+    let bit = |i: usize| u32::from(data[i / 8] >> (7 - i % 8) & 1);
+    (at..at + count).fold(0, |sum, i| sum << 1 | bit(i))
+}
+
+/// All "fill elements" that would end at this bit: where they start, and their kind.
+fn fillers(frame: &[u8], end: usize) -> impl Iterator<Item = (usize, u32)> {
+    // Number 6 (3 bits), the length in bytes (4 bits, 8 more from 15 on), the kind.
+    (0..=269usize).filter_map(move |length| {
+        let header = if length < 15 { 7 } else { 15 };
+        let start = end.checked_sub(header + length * 8)?;
+        let fits = bits(frame, start, 3) == 6
+            && bits(frame, start + 3, 4) as usize == length.min(15)
+            && (length < 15 || bits(frame, start + 7, 8) as usize == length - 14);
+        let kind = if length == 0 {
+            0
+        } else {
+            bits(frame, start + header, 4)
+        };
+        fits.then_some((start, kind))
+    })
+}
+
 /// The name of the format, and whether it is lossy.
 fn format(sound: &AudioCodecParameters, container: &str) -> (&'static str, bool) {
     match sound.codec {
@@ -264,4 +376,102 @@ fn length(
         }
     }
     Ok(((samples > 0).then_some(samples), false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The frames of a plain AAC file, as strings of zeros and ones.
+    fn frames() -> Vec<String> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/lossy.m4a");
+        let mut container = container(&path).unwrap();
+        let mut frames = Vec::new();
+        while let Ok(Some(packet)) = container.next_packet() {
+            frames.push(packet.data.iter().map(|x| format!("{x:08b}")).collect());
+        }
+        assert!(frames.len() > 40);
+        frames
+    }
+
+    /// Puts an SBR element of `length` bytes before the end of the frame.
+    fn with_sbr(frame: &str, length: usize) -> String {
+        let end = frame.trim_end_matches('0').len() - 3;
+        assert_eq!(&frame[end..end + 3], "111");
+        let count = if length < 15 {
+            format!("{length:04b}")
+        } else {
+            format!("1111{:08b}", length - 14)
+        };
+        let content = "10".repeat(length * 4 - 2);
+        let mut bits = format!("{}110{count}1101{content}111", &frame[..end]);
+        while bits.len() % 8 > 0 {
+            bits.push('0');
+        }
+        bits
+    }
+
+    fn bytes(bits: &str) -> Vec<u8> {
+        let bits = bits.as_bytes().chunks(8);
+        bits.map(|x| x.iter().fold(0, |sum, bit| sum << 1 | (bit - b'0')))
+            .collect()
+    }
+
+    /// An .aac file with 44.1 kHz and two channels.
+    fn adts(frames: &[Vec<u8>]) -> Vec<u8> {
+        let mut file = Vec::new();
+        for frame in frames {
+            let length = frame.len() + 7;
+            file.extend([0xFF, 0xF1, 0x50, 0x80 | (length >> 11) as u8]);
+            file.extend([(length >> 3) as u8, (length << 5) as u8 | 0x1F, 0xFC]);
+            file.extend(frame);
+        }
+        file
+    }
+
+    #[test]
+    fn he_aac_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.aac");
+        let plain: Vec<_> = frames().iter().map(|x| bytes(x)).collect();
+        std::fs::write(&file, adts(&plain)).unwrap();
+        assert_eq!(Source::open(&file).unwrap().info.sample_rate, 44_100);
+
+        for length in [1, 14, 15, 60, 269] {
+            let frames = frames();
+            let he: Vec<_> = frames.iter().map(|x| bytes(&with_sbr(x, length))).collect();
+            assert!(he.iter().all(|x| ends_with_sbr(x)), "{length}");
+            std::fs::write(&file, adts(&he)).unwrap();
+            let problem = Source::open(&file).err().unwrap();
+            assert!(problem.contains("HE-AAC"), "{length}: {problem}");
+            // Some encoders add padding: here an empty element, and one of two bytes.
+            for padding in ["1100000", "11000100000000010100101"] {
+                let padded = |x: &String| {
+                    let bits = with_sbr(x, length);
+                    let end = bits.trim_end_matches('0').len() - 3;
+                    let mut bits = format!("{}{padding}111", &bits[..end]);
+                    while bits.len() % 8 > 0 {
+                        bits.push('0');
+                    }
+                    ends_with_sbr(&bytes(&bits))
+                };
+                assert!(frames.iter().all(padded), "{length} {padding}");
+            }
+        }
+    }
+
+    #[test]
+    fn strange_frames_are_no_he_aac() {
+        for frame in [
+            &[][..],
+            &[0],
+            &[0, 0, 0],
+            &[1],
+            &[7],
+            &[0xFF],
+            &[0xDF, 0xE0],
+        ] {
+            assert!(!ends_with_sbr(frame), "{frame:?}");
+        }
+    }
 }
