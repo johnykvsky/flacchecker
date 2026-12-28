@@ -68,8 +68,11 @@ are only read, never changed.
 
 [Spek](https://github.com/alexkay/spek) is a well-known free program that draws the
 spectrogram of an audio file. It is written in C++, uses FFmpeg and wxWidgets, and also
-runs on Windows, macOS and BSD. Spekrust is a separate program: it shares no code with
-Spek and is not connected to that project.
+runs on Windows, macOS and BSD. Its latest release, 0.8.5, is from January 2023, and the
+latest change to its code from July 2023 (as of December 2026).
+
+Spekrust is inspired by Spek, and its name is a nod to it. It is a separate program, with
+no shared code and no connection to that project.
 
 | | Spekrust | Spek |
 |---|---|---|
