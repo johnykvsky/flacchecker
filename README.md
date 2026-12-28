@@ -2,7 +2,8 @@
 
 # Spekrust
 
-Finds fake lossless FLAC files and measures their dynamics.
+Finds fake lossless music files, shows their spectrogram and measures their dynamics.
+Reads FLAC, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 
 [![CI](https://github.com/johnykvsky/spekrust/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnykvsky/spekrust/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjohnykvsky%2Fspekrust%2Fmain%2FCargo.toml&query=%24.package.version&prefix=v&label=version&color=brightgreen)
@@ -11,7 +12,13 @@ Finds fake lossless FLAC files and measures their dynamics.
 ![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey)
 ![GUI: egui](https://img.shields.io/badge/GUI-egui-blue)
 
-![The window: a list of checked files with their verdicts, and the spectrogram of a fake](screenshot.png)
+![The window: a list of checked files with their verdicts, and the spectrogram of an MP3](screenshot.png)
+
+**Spekrust or [Spek](https://github.com/alexkay/spek)?** Spek draws a spectrogram and leaves
+the judging to you. Spekrust draws one too, but also tells whether the file is a fake, checks
+it for damage, measures DR and loudness, and does whole folders at once. Spek reads more
+formats, has more settings for the picture and can save it.
+[More, with a benchmark](#compared-with-spek)
 
 ## What it finds
 
@@ -23,10 +30,19 @@ Finds fake lossless FLAC files and measures their dynamics.
 | Suspicious | A hard cutoff below 20.6 kHz, or a weak trace of an encoder. Look at the spectrogram. |
 | Cannot tell | Too short, too quiet or too heavily clipped. |
 | Looks lossless | No traces found. |
+| Lossy format | An MP3, AAC or Ogg Vorbis file. It does not claim to be lossless, so there is nothing to find out. |
 
 It also shows the DR value, loudness, clipping, sudden holes in the sound (possible rip
 errors) and mono stored as stereo. These do not change the verdict: a badly mastered CD
 is still lossless.
+
+## Formats
+
+| Format | Files | What you get |
+|---|---|---|
+| FLAC | `.flac`, `.oga`, `.ogg` | Everything, also the checksum of the sound |
+| ALAC, WAV, AIFF | `.m4a`, `.wav`, `.aif`, `.aiff`, `.aifc` | Everything but a checksum: they have none, so some damage does not show |
+| MP3, MP2, AAC, Ogg Vorbis | `.mp3`, `.mp2`, `.m4a`, `.aac`, `.ogg` | Spectrogram, cutoff, dynamics and loudness, but no verdict |
 
 ## How it works
 
@@ -57,8 +73,8 @@ Spek and is not connected to that project.
 
 | | Spekrust | Spek |
 |---|---|---|
-| Purpose | Tells whether a FLAC file is really lossless | Shows a spectrogram, you judge it |
-| Files | FLAC, whole folders at once | Nearly every audio format, one file at a time |
+| Purpose | Tells whether a file is really lossless | Shows a spectrogram, you judge it |
+| Files | The most common formats, whole folders at once | Nearly every audio format, one file at a time |
 | Verdict, checksum, DR, loudness | Yes | No |
 | Command line results, JSON | Yes | No |
 | Spectrogram | Fixed settings | Choice of window size, range, colours and channel |
@@ -81,7 +97,7 @@ total. It needed 6 MB of memory, Spek about 53 MB.
 The full check, which Spek does not have, takes 1.5 seconds for a 4 minute CD track, and
 3.2 seconds for 12 of them, as it checks several files at once.
 
-Measured in December 2026 on a Ryzen 7 5800H: the median of 5 to 15 runs, with generated
+Measured with FLAC files in December 2026 on a Ryzen 7 5800H: the median of 5 to 15 runs, with generated
 noise and the files already in memory. Spek was version 0.8.5 from its repository, with
 its default settings and one change: a function that is gone from FFmpeg 9 was replaced by
 its successor. Spek analyses one channel, Spekrust both.
@@ -120,7 +136,10 @@ The limits are at the top of `src/verdict.rs`.
 - Opus, and sound that was resampled after decoding, has no grid the app knows. Only the
   cutoff gives it away, so it is at most "Suspicious".
 - Some genuine recordings have a hard cutoff, for example from 32 kHz DAT.
-- FLAC with up to 32 bits is supported, but not in an Ogg container.
+- FLAC inside Ogg is read up to 24 bits, all other FLAC up to 32.
+- Opus, APE, WavPack and WMA files are not supported. HE-AAC is not either: some of these
+  files are refused, others are shown with half their sample rate.
+- FLAC files go on after a broken place. In other formats, small damage may not be noticed.
 
 ## Install
 

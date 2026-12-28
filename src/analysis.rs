@@ -1,8 +1,9 @@
-//! Reads one FLAC file from start to end and measures everything in one pass.
+//! Reads one file from start to end and measures everything in one pass.
 
 use crate::codec_grid::{self, Grid, SEGMENT_LEN, Segment};
 use crate::dynamics::{ClipMeter, DrMeter, HoleFinder};
-use crate::reader::{Cancelled, Reader};
+use crate::reader::Cancelled;
+use crate::source::{Info, Source};
 use crate::spectrum::{self, Analyser, Edge};
 use crate::verdict::time;
 use ebur128::{EbuR128, Mode};
@@ -26,6 +27,10 @@ pub enum Checksum {
 /// Everything that was measured. What it means is decided in `verdict`.
 #[derive(Debug, Clone, Serialize)]
 pub struct Measurements {
+    /// Such as "FLAC" or "MP3".
+    pub format: &'static str,
+    /// The format itself is lossy.
+    pub lossy: bool,
     pub sample_rate: u32,
     pub channels: u32,
     pub bits: u32,
@@ -55,14 +60,14 @@ pub struct Measurements {
 
 /// Fails if the file cannot be opened. Damage further on is a measurement.
 pub fn measure(path: &Path, cancel: &AtomicBool) -> Result<Measurements, String> {
-    let mut reader = Reader::open(path)?;
-    let info = reader.info;
-    let (rate, channels, bits) = (info.sample_rate, info.channels, info.bits_per_sample);
+    let mut source = Source::open(path)?;
+    let info = source.info.clone();
+    let (rate, channels, bits) = (info.sample_rate, info.channels, info.bits);
     if rate == 0 || channels == 0 {
-        return Err("not a readable FLAC file: no sample rate".into());
+        return Err("not a readable audio file: no sample rate".into());
     }
     let mut meters = Meters::new(rate, channels, bits, info.samples)?;
-    let mut damage = match reader.read(cancel, |at, channels| meters.add(at, channels)) {
+    let mut damage = match source.read(cancel, |at, channels| meters.add(at, channels)) {
         Ok(damage) => damage.map(|d| {
             let seconds = |samples: u64| samples as f64 / f64::from(rate);
             let what = d.what.trim_end_matches('.');
@@ -74,8 +79,9 @@ pub fn measure(path: &Path, cancel: &AtomicBool) -> Result<Measurements, String>
         }),
         Err(Cancelled) => return Err("cancelled".into()),
     };
-    if let (None, Some(expected)) = (&damage, info.samples)
-        && expected != meters.samples
+    if let (None, Some(expected), true) = (&damage, info.samples, info.sure)
+        // The length of a lossy file can be off by a few frames.
+        && expected.abs_diff(meters.samples) > if info.lossy { u64::from(rate) } else { 0 }
     {
         damage = Some(format!(
             "it ends after {:.1} of {:.1} seconds",
@@ -83,7 +89,7 @@ pub fn measure(path: &Path, cancel: &AtomicBool) -> Result<Measurements, String>
             expected as f64 / f64::from(rate),
         ));
     }
-    Ok(meters.finish(info.md5sum, damage))
+    Ok(meters.finish(&info, damage))
 }
 
 struct Meters {
@@ -248,7 +254,7 @@ impl Meters {
         }
     }
 
-    fn finish(mut self, md5: [u8; 16], damage: Option<String>) -> Measurements {
+    fn finish(mut self, info: &Info, damage: Option<String>) -> Measurements {
         let energy = |s: &Segment| {
             let sides = s.left.iter().chain(&s.right);
             sides.map(|x| x * x).sum::<f32>()
@@ -272,6 +278,8 @@ impl Meters {
         let full = (1u64 << (self.bits - 1)) as f64;
         let rate = f64::from(self.rate);
         Measurements {
+            format: info.format,
+            lossy: info.lossy,
             sample_rate: self.rate,
             channels: self.channels,
             bits: self.bits,
@@ -280,9 +288,9 @@ impl Meters {
                 bits => self.bits.saturating_sub(bits.trailing_zeros()),
             },
             seconds: self.samples as f64 / rate,
-            checksum: if md5 == [0; 16] {
+            checksum: if info.md5 == [0; 16] {
                 Checksum::Missing
-            } else if self.md5.finalize()[..] == md5 {
+            } else if self.md5.finalize()[..] == info.md5 {
                 Checksum::Matches
             } else {
                 Checksum::Differs
@@ -301,7 +309,12 @@ impl Meters {
                 .collect(),
             fake_stereo: self.same && self.samples > 0,
             edge,
-            grids: codec_grid::detect(&self.segments),
+            // There is nothing to find out about a lossy file.
+            grids: if info.lossy {
+                Vec::new()
+            } else {
+                codec_grid::detect(&self.segments)
+            },
             spectrum,
         }
     }
@@ -326,11 +339,11 @@ pub fn spectrogram(
     height: usize,
     cancel: &AtomicBool,
 ) -> Result<Spectrogram, String> {
-    let mut reader = Reader::open(path)?;
-    let info = reader.info;
+    let mut source = Source::open(path)?;
+    let info = source.info.clone();
     let len = (spectrum::fft_len(info.sample_rate) / 2).max((height * 2).next_power_of_two());
     let mut analyser = Analyser::new(len);
-    let scale = 1.0 / (1u64 << (info.bits_per_sample.max(1) - 1)) as f32;
+    let scale = 1.0 / (1u64 << (info.bits.max(1) - 1)) as f32;
     // A file without a length gets a column for every second.
     let samples = info
         .samples
@@ -346,7 +359,7 @@ pub fn spectrogram(
     let mut waiting: Vec<[f32; 2]> = Vec::new();
     // Where `waiting` starts, and where the sound ends.
     let (mut position, mut end) = (0, 0);
-    let stopped = reader.read(cancel, |at, channels| {
+    let stopped = source.read(cancel, |at, channels| {
         if at > end {
             waiting.clear();
             position = at;

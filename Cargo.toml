@@ -1,10 +1,10 @@
 [package]
 name = "spekrust"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2024"
 # What eframe 0.38 needs. CI checks that this version still builds.
 rust-version = "1.95"
-description = "Finds fake lossless FLAC files and measures their dynamics"
+description = "Finds fake lossless music files and measures their dynamics"
 license = "MIT"
 
 [dependencies]
@@ -21,6 +21,8 @@ flac-codec = { version = "1.3.3", default-features = false }
 ebur128 = "0.1.11"
 md-5 = "0.11"
 rustfft = "6"
+# All formats but FLAC: it gets some 32-bit FLAC files wrong.
+symphonia = { version = "0.6.1", default-features = false, features = ["aac", "aiff", "alac", "ape", "flac", "id3v1", "id3v2", "isomp4", "mp2", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

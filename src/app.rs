@@ -11,6 +11,7 @@ use egui_extras::{Column, TableBuilder};
 use egui_phosphor::regular as icon;
 use spekrust::analysis::{self, Measurements, Spectrogram};
 use spekrust::scan::{self, Event};
+use spekrust::source::EXTENSIONS;
 use spekrust::spectrum;
 use spekrust::verdict::{Report, Verdict, format_name, time};
 use std::cmp::Ordering as Order;
@@ -34,7 +35,7 @@ const LOUD: f32 = -20.0;
 /// Points of the spectrum curve.
 const CURVE: usize = 600;
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
-const PURPOSE: &str = "Finds fake lossless FLAC files and measures their dynamics.";
+const PURPOSE: &str = "Finds fake lossless music files and measures their dynamics.";
 /// The columns that need an explanation.
 const COLUMN_HELP: [(&str, &str); 3] = [
     (
@@ -179,7 +180,11 @@ impl App {
             let picked = if folder {
                 rfd::FileDialog::new().pick_folders()
             } else {
-                let dialog = rfd::FileDialog::new().add_filter("FLAC", &["flac", "FLAC"]);
+                // Some dialogs tell apart upper and lower case.
+                let upper = EXTENSIONS.map(str::to_uppercase);
+                let both = upper.iter().map(String::as_str).chain(EXTENSIONS);
+                let both: Vec<_> = both.collect();
+                let dialog = rfd::FileDialog::new().add_filter("Music", &both);
                 dialog.pick_files()
             };
             let _ = sender.send(picked);
@@ -246,7 +251,7 @@ impl App {
         match event {
             Event::Found(files) => {
                 if files.is_empty() {
-                    self.message = Some("No FLAC files found there.".into());
+                    self.message = Some("No music files found there.".into());
                 }
                 for path in files {
                     if let Some(&row) = self.by_path.get(&path) {
@@ -386,6 +391,7 @@ impl App {
             ui.set_max_width(540.0);
             ui.heading("Spekrust");
             ui.label(PURPOSE);
+            ui.label("Reads FLAC, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.");
             ui.label("Files are only read, never changed.");
             ui.add_space(8.0);
             Grid::new("explained").num_columns(2).show(ui, |ui| {
@@ -483,7 +489,7 @@ impl App {
             .auto_shrink(false)
             .column(Column::exact(130.0))
             .column(Column::remainder().at_least(150.0).clip(true))
-            .column(Column::exact(112.0))
+            .column(Column::exact(150.0))
             .columns(Column::exact(80.0), 4);
         if std::mem::take(&mut self.scroll_to_selected)
             && let Some(at) = self
@@ -681,11 +687,11 @@ impl eframe::App for App {
         CentralPanel::default().show(ui, |ui| {
             if self.rows.is_empty() {
                 let text = if self.scan.is_some() {
-                    "Looking for FLAC files…".to_owned()
+                    "Looking for music files…".to_owned()
                 } else {
                     format!(
                         "{PURPOSE}\n\n\
-                         Drop FLAC files or folders here, or add them with the buttons above."
+                         Drop files or folders here, or add them with the buttons above."
                     )
                 };
                 ui.centered_and_justified(|ui| ui.label(text));
@@ -823,7 +829,7 @@ fn verdict_color(ui: &Ui, verdict: Verdict) -> Color32 {
             Color32::from_rgb(240, 190, 80),
             Color32::from_rgb(140, 90, 0),
         ),
-        Verdict::Unclear => ui.visuals().text_color(),
+        Verdict::Unclear | Verdict::LossyFormat => ui.visuals().text_color(),
         Verdict::Clean => pick(
             Color32::from_rgb(120, 210, 130),
             Color32::from_rgb(20, 115, 40),

@@ -56,7 +56,7 @@ fn wait_until(window: &mut Window, what: &str, ready: impl Fn(&App) -> bool) {
     window.run_steps(3);
 }
 
-/// One good file, one damaged, one that is no FLAC file at all.
+/// One good file, one damaged, one that is no music file at all.
 fn folder() -> (tempfile::TempDir, Window) {
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name);
@@ -197,7 +197,7 @@ fn clearing_the_list_starts_over() {
     window.get_by_label("Clear list").click();
     window.run_steps(3);
     assert!(window.state().rows.is_empty() && window.state().selected.is_none());
-    assert!(window.query_by_label_contains("Drop FLAC files").is_some());
+    assert!(window.query_by_label_contains("Drop files").is_some());
     drop(dir);
 }
 

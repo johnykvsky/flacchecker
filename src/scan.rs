@@ -1,6 +1,7 @@
-//! Finds FLAC files and checks many at once.
+//! Finds music files and checks many at once.
 
 use crate::analysis;
+use crate::source::EXTENSIONS;
 use crate::verdict::{self, Report};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -75,7 +76,7 @@ fn find(folder: &Path, cancel: &AtomicBool, files: &mut Vec<PathBuf>, report: &i
             find(&path, cancel, files, report);
         } else if path
             .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("flac"))
+            .is_some_and(|e| EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
             && path.is_file()
         {
             files.push(path);

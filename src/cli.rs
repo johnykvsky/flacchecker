@@ -8,7 +8,8 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 pub const HELP: &str = "\
-Finds fake lossless FLAC files and measures their dynamics.
+Finds fake lossless music files and measures their dynamics.
+Reads FLAC, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 
   spekrust [FILE or FOLDER]...           open the window
   spekrust --scan FILE or FOLDER...      print the results
@@ -23,7 +24,7 @@ pub fn run(paths: &[PathBuf], json: bool) -> ExitCode {
     let (found, failed) = (AtomicUsize::new(0), AtomicUsize::new(0));
     scan::run(paths, &AtomicBool::new(false), |event| match event {
         Event::Found(files) if files.is_empty() => {
-            eprintln!("No FLAC files found.");
+            eprintln!("No music files found.");
             failed.fetch_add(1, Ordering::Relaxed);
         }
         Event::Found(_) => {}
@@ -32,7 +33,10 @@ pub fn run(paths: &[PathBuf], json: bool) -> ExitCode {
             failed.fetch_add(1, Ordering::Relaxed);
         }
         Event::Checked(path, Ok(report)) => {
-            if !matches!(report.verdict, Verdict::Clean | Verdict::Unclear) {
+            if !matches!(
+                report.verdict,
+                Verdict::Clean | Verdict::Unclear | Verdict::LossyFormat
+            ) {
                 found.fetch_add(1, Ordering::Relaxed);
             }
             let text = if json {

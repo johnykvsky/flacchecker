@@ -2,10 +2,10 @@
 Type=Application
 Name=Spekrust
 GenericName=Audio File Checker
-Comment=Finds fake lossless FLAC files and measures their dynamics
+Comment=Finds fake lossless music files and measures their dynamics
 Exec=spekrust %F
 Icon=spekrust
 Terminal=false
 Categories=AudioVideo;Audio;
-MimeType=audio/flac;audio/x-flac;
+MimeType=audio/flac;audio/x-flac;audio/x-wav;audio/wav;audio/vnd.wave;audio/x-aiff;audio/aiff;audio/mp4;audio/x-m4a;audio/mpeg;audio/aac;audio/ogg;audio/x-vorbis+ogg;audio/x-flac+ogg;
 StartupWMClass=spekrust

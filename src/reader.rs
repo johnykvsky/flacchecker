@@ -140,9 +140,17 @@ pub struct Reader {
 }
 
 impl Reader {
-    pub fn open(path: &Path) -> Result<Self, String> {
+    /// Nothing if it is another kind of file.
+    pub fn open(path: &Path) -> Result<Option<Self>, String> {
         let mut file = File::open(path).map_err(|e| e.to_string())?;
         let tag = id3_len(&mut file).map_err(|e| e.to_string())?;
+        let mut kind = Vec::new();
+        file.seek(SeekFrom::Start(tag))
+            .and_then(|_| (&file).take(4).read_to_end(&mut kind))
+            .map_err(|e| e.to_string())?;
+        if kind != b"fLaC" {
+            return Ok(None);
+        }
         let position = Rc::new(Cell::new(0));
         let from = |at| {
             // A handle of its own: clones would share their place in the file.
@@ -188,7 +196,7 @@ impl Reader {
         start[4] |= 0x80;
         start[21] &= 0xF0;
         start[22..26].fill(0);
-        Ok(Self {
+        Ok(Some(Self {
             info,
             file,
             position,
@@ -196,7 +204,7 @@ impl Reader {
             sound,
             wide,
             decoder,
-        })
+        }))
     }
 
     /// Calls `each` for every block, with its position and the samples of each

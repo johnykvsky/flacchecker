@@ -19,7 +19,7 @@ const UPSAMPLED_HZ: std::ops::Range<f32> = 19_000.0..28_000.0;
 const UPSAMPLED_DROP: f32 = 15.0;
 const MANY_CLIPS: u32 = 10;
 
-/// From worst to best.
+/// From worst to best, then those that were not judged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub enum Verdict {
     Lossy,
@@ -28,17 +28,20 @@ pub enum Verdict {
     Suspicious,
     Unclear,
     Clean,
+    /// No fake: it does not claim to be lossless.
+    LossyFormat,
 }
 
 impl Verdict {
     /// From worst to best.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Lossy,
         Self::Damaged,
         Self::FakeHiRes,
         Self::Suspicious,
         Self::Unclear,
         Self::Clean,
+        Self::LossyFormat,
     ];
 
     pub fn name(self) -> &'static str {
@@ -49,6 +52,7 @@ impl Verdict {
             Self::Suspicious => "Suspicious",
             Self::Unclear => "Cannot tell",
             Self::Clean => "Looks lossless",
+            Self::LossyFormat => "Lossy format",
         }
     }
 
@@ -61,6 +65,7 @@ impl Verdict {
             Self::Suspicious => "Weak signs of a lossy source. Look at the spectrogram.",
             Self::Unclear => "Too short, too quiet or too heavily clipped.",
             Self::Clean => "No traces found. This is not a proof.",
+            Self::LossyFormat => "An MP3, AAC or Ogg Vorbis file. Nothing to find out.",
         }
     }
 }
@@ -76,6 +81,9 @@ pub struct Report {
 }
 
 pub fn judge(m: Measurements) -> Report {
+    if m.lossy {
+        return lossy(m);
+    }
     let mut found: Vec<(Verdict, String)> = Vec::new();
     let grid = m.grids.first();
     if let Some(grid) = grid.filter(|g| g.score >= GRID_HINT) {
@@ -154,6 +162,25 @@ pub fn judge(m: Measurements) -> Report {
     }
 }
 
+/// Only whether it is damaged: the rest is known from the format.
+fn lossy(m: Measurements) -> Report {
+    let about = format!("{} is a lossy format.", m.format);
+    let (verdict, reasons) = match &m.damage {
+        Some(damage) => {
+            let damage = damage.trim_end_matches('.');
+            let text = format!("The file is damaged: {damage}.");
+            (Verdict::Damaged, vec![text, about])
+        }
+        None => (Verdict::LossyFormat, vec![about]),
+    };
+    Report {
+        verdict,
+        reasons,
+        notes: notes(&m),
+        measured: m,
+    }
+}
+
 fn notes(m: &Measurements) -> Vec<String> {
     let mut notes = Vec::new();
     if let Some(dr) = m.dr {
@@ -167,7 +194,7 @@ fn notes(m: &Measurements) -> Vec<String> {
     if m.clipped >= MANY_CLIPS {
         notes.push(format!("Clipping: {} flat peaks.", m.clipped));
     }
-    if !m.holes.is_empty() {
+    if !m.holes.is_empty() && !m.lossy {
         let times: Vec<_> = m.holes.iter().take(5).map(|s| time(*s)).collect();
         let more = if m.holes.len() > 5 { ", …" } else { "" };
         notes.push(format!(
@@ -179,15 +206,21 @@ fn notes(m: &Measurements) -> Vec<String> {
     if m.fake_stereo {
         notes.push("Both channels are identical: mono stored as stereo.".into());
     }
-    if m.checksum == Checksum::Missing {
+    if m.checksum == Checksum::Missing && !m.lossy {
         notes.push("The file has no checksum, so silent damage would not show.".into());
     }
     notes
 }
 
-/// Such as "24bit/96kHz".
+/// Such as "24bit/96kHz". Files other than FLAC start with their format.
 pub fn format_name(m: &Measurements) -> String {
-    format!("{}bit/{}kHz", m.bits, f64::from(m.sample_rate) / 1000.0)
+    let rate = f64::from(m.sample_rate) / 1000.0;
+    match m.format {
+        // The bits of a decoder say nothing about the file.
+        format if m.lossy => format!("{format} {rate}kHz"),
+        "FLAC" => format!("{}bit/{rate}kHz", m.bits),
+        format => format!("{format} {}bit/{rate}kHz", m.bits),
+    }
 }
 
 pub fn time(seconds: f64) -> String {
@@ -203,6 +236,8 @@ mod tests {
 
     fn clean() -> Measurements {
         Measurements {
+            format: "FLAC",
+            lossy: false,
             sample_rate: 44_100,
             channels: 2,
             bits: 16,
@@ -256,6 +291,19 @@ mod tests {
     }
 
     #[test]
+    fn a_lossy_format_is_no_fake() {
+        let mut m = clean();
+        (m.format, m.lossy) = ("MP3", true);
+        (m.edge, m.checksum) = (edge(16_000.0, 40.0), Checksum::Missing);
+        let report = judge(m.clone());
+        assert_eq!(report.verdict, Verdict::LossyFormat);
+        assert_eq!(report.reasons, ["MP3 is a lossy format."]);
+        assert!(!report.notes.iter().any(|n| n.contains("checksum")));
+        m.damage = Some("it ends early".into());
+        assert_eq!(judge(m).verdict, Verdict::Damaged);
+    }
+
+    #[test]
     fn recognises_fake_hi_res() {
         let mut m = clean();
         (m.bits, m.used_bits) = (24, 16);
@@ -285,6 +333,10 @@ mod tests {
         assert_eq!(format_name(&m), "16bit/44.1kHz");
         (m.bits, m.sample_rate) = (24, 48_000);
         assert_eq!(format_name(&m), "24bit/48kHz");
+        m.format = "ALAC";
+        assert_eq!(format_name(&m), "ALAC 24bit/48kHz");
+        (m.format, m.lossy) = ("MP3", true);
+        assert_eq!(format_name(&m), "MP3 48kHz");
     }
 
     #[test]

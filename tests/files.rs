@@ -226,6 +226,100 @@ fn a_rare_kind_of_flac_is_read() {
     assert_eq!(report.measured.checksum, Checksum::Matches);
 }
 
+fn data(name: &str) -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name)
+}
+
+#[test]
+fn lossy_formats_are_measured_but_not_judged() {
+    for (name, format) in [
+        ("lossy.mp3", "MP3"),
+        ("lossy.m4a", "AAC"),
+        ("lossy.ogg", "Ogg Vorbis"),
+    ] {
+        let report = check(&data(name)).unwrap();
+        let m = &report.measured;
+        assert_eq!(report.verdict, Verdict::LossyFormat, "{name}: {m:?}");
+        assert_eq!((m.format, m.sample_rate, m.channels), (format, 44_100, 2));
+        assert!((m.seconds - 1.0).abs() < 0.05, "{name}: {}", m.seconds);
+        assert!(m.lufs.unwrap() > -40.0 && m.peak_db.unwrap() < 3.0);
+        let picture = spectrogram(&data(name), 100, 64, &AtomicBool::new(false)).unwrap();
+        assert_eq!(picture.width, 100);
+        assert!((0..100).all(|column| !is_empty(&picture, column)));
+    }
+}
+
+#[test]
+fn other_lossless_formats_are_judged() {
+    let alac = check(&data("alac.m4a")).unwrap().measured;
+    assert_eq!((alac.format, alac.bits, alac.used_bits), ("ALAC", 16, 16));
+    assert_eq!((alac.checksum, alac.damage), (Checksum::Missing, None));
+    let ogg = check(&data("flac.oga")).unwrap().measured;
+    assert_eq!((ogg.format, ogg.bits), ("Ogg FLAC", 16));
+    assert_eq!((ogg.checksum, ogg.damage), (Checksum::Matches, None));
+    assert_eq!((alac.seconds, alac.peak_db), (ogg.seconds, ogg.peak_db));
+}
+
+/// `kind` is 1 for whole numbers and 3 for floats.
+fn wav(kind: u16, bits: u16, sound: &[u8]) -> Vec<u8> {
+    let frame = bits / 8 * 2;
+    let mut file = b"RIFF".to_vec();
+    file.extend((sound.len() as u32 + 36).to_le_bytes());
+    file.extend(b"WAVEfmt \x10\0\0\0");
+    file.extend([kind.to_le_bytes(), [2, 0]].concat());
+    file.extend(44_100u32.to_le_bytes());
+    file.extend((44_100 * u32::from(frame)).to_le_bytes());
+    file.extend([frame.to_le_bytes(), bits.to_le_bytes()].concat());
+    file.extend(b"data");
+    file.extend((sound.len() as u32).to_le_bytes());
+    file.extend(sound);
+    file
+}
+
+#[test]
+fn wav_files_are_judged() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a.wav");
+    let sound = noise(6 * SECONDS, 8000);
+    let all = || sound.iter().flatten();
+
+    let small: Vec<u8> = all().flat_map(|x| (*x as i16).to_le_bytes()).collect();
+    let whole = wav(1, 16, &small);
+    std::fs::write(&file, &whole).unwrap();
+    let report = check(&file).unwrap();
+    let m = &report.measured;
+    assert_eq!(report.verdict, Verdict::Clean, "{:?}", report.reasons);
+    assert_eq!((m.format, m.bits, m.used_bits), ("WAV", 16, 16));
+    assert!((m.seconds - 6.0).abs() < 1e-9 && (m.peak_db.unwrap() + 12.2).abs() < 0.2);
+
+    std::fs::write(&file, &whole[..whole.len() / 2]).unwrap();
+    assert_eq!(check(&file).unwrap().verdict, Verdict::Damaged);
+
+    // Programs that write into a pipe do not know the length.
+    let mut piped = whole.clone();
+    piped[4..8].fill(0xFF);
+    piped[40..44].fill(0xFF);
+    std::fs::write(&file, piped).unwrap();
+    let report = check(&file).unwrap();
+    assert_eq!(report.verdict, Verdict::Clean, "{:?}", report.reasons);
+
+    // 16 bits in 24, and in floats.
+    let padded: Vec<u8> = all()
+        .flat_map(|x| (x << 8).to_le_bytes()[..3].to_vec())
+        .collect();
+    let floats: Vec<u8> = all()
+        .flat_map(|x| (*x as f32 / 32768.0).to_le_bytes())
+        .collect();
+    for (kind, bits, sound) in [(1, 24, padded), (3, 32, floats)] {
+        std::fs::write(&file, wav(kind, bits, &sound)).unwrap();
+        let report = check(&file).unwrap();
+        assert_eq!(report.verdict, Verdict::FakeHiRes, "{:?}", report.reasons);
+        assert_eq!(report.measured.used_bits, 16);
+    }
+}
+
 #[test]
 fn a_scan_finds_files_in_folders_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -235,6 +329,8 @@ fn a_scan_finds_files_in_folders_once() {
     std::fs::write(deep.join("cover.jpg"), "").unwrap();
     let file = deep.join("B.FLAC");
     write(&file, 44_100, 16, &noise(1000, 8000));
+    let song = deep.join("C.Mp3");
+    std::fs::copy(data("lossy.mp3"), &song).unwrap();
     let (found, checked) = (Mutex::new(vec![]), Mutex::new(vec![]));
     let paths = [dir.path().to_path_buf(), file.clone()];
     scan::run(&paths, &AtomicBool::new(false), |event| match event {
@@ -242,6 +338,9 @@ fn a_scan_finds_files_in_folders_once() {
         Event::Checked(path, _) => checked.lock().unwrap().push(path),
         Event::Skipped(problem) => panic!("{problem}"),
     });
-    assert_eq!(found.into_inner().unwrap(), std::slice::from_ref(&file));
-    assert_eq!(checked.into_inner().unwrap(), [file]);
+    let both = [file, song];
+    assert_eq!(found.into_inner().unwrap(), both);
+    let mut checked = checked.into_inner().unwrap();
+    checked.sort();
+    assert_eq!(checked, both);
 }

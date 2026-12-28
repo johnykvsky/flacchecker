@@ -1,4 +1,4 @@
-//! Looks at the audio inside FLAC files for traces of lossy compression,
+//! Looks at the audio inside music files for traces of lossy compression,
 //! upsampling, padding and damage, and measures the dynamics.
 
 pub mod analysis;
@@ -7,5 +7,6 @@ pub mod dynamics;
 mod mp3_window;
 mod reader;
 pub mod scan;
+pub mod source;
 pub mod spectrum;
 pub mod verdict;
