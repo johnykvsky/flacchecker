@@ -8,11 +8,11 @@ use std::process::ExitCode;
 
 /// Also the name of the .desktop file and its StartupWMClass, so that desktops
 /// find the icon.
-const APP_ID: &str = "flac-checker";
+const APP_ID: &str = "spekrust";
 
 /// For X11 when the app is not installed. Made from the .svg with
 /// `rsvg-convert -w 128 -h 128`.
-const ICON: &[u8] = include_bytes!("../data/flac-checker.png");
+const ICON: &[u8] = include_bytes!("../data/spekrust.png");
 
 fn main() -> ExitCode {
     let (mut scan, mut json, mut only_paths) = (false, false, false);
@@ -47,7 +47,7 @@ fn main() -> ExitCode {
         return cli::run(&paths, json);
     }
     let mut viewport = ViewportBuilder::default()
-        .with_title("FLAC Checker")
+        .with_title("Spekrust")
         .with_app_id(APP_ID)
         .with_inner_size([1100.0, 760.0])
         .with_min_inner_size([640.0, 480.0]);

@@ -8,13 +8,14 @@ mutants.out*/
 rustc-ice-*.txt
 __pycache__/
 
-# Music to try the app with. The tests make their own files.
+# Music to try the app with. The tests make their own files, except one.
 *.flac
 *.wav
 *.mp3
 *.m4a
 *.ogg
 *.opus
+!/tests/data/*.flac
 
 # Notes that stay on this computer
 /docs.local/

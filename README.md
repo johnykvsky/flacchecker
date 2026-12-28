@@ -1,6 +1,6 @@
-<img src="data/flac-checker.svg" alt="" width="96">
+<img src="data/spekrust.svg" alt="" width="96">
 
-# FLAC Checker
+# Spekrust
 
 Finds fake lossless FLAC files and measures their dynamics.
 
@@ -38,15 +38,53 @@ MP3 files with 320 kbit/s.
 
 ## Usage
 
-    flac-checker [FILE or FOLDER]...           open the window
-    flac-checker --scan FILE or FOLDER...      print the results
-    flac-checker --scan --json FILE or FOLDER...
+    spekrust [FILE or FOLDER]...           open the window
+    spekrust --scan FILE or FOLDER...      print the results
+    spekrust --scan --json FILE or FOLDER...
 
 In the window: drop files or folders, click a column title to sort, and use the arrow and
 page keys to move through the list. F1 or the question mark explains the verdicts. Files
 are only read, never changed.
 
 ![The help: what each verdict and column means](screenshot-help.png)
+
+## Compared with Spek
+
+[Spek](https://github.com/alexkay/spek) is a well-known free program that draws the
+spectrogram of an audio file. It is written in C++, uses FFmpeg and wxWidgets, and also
+runs on Windows, macOS and BSD. Spekrust is a separate program: it shares no code with
+Spek and is not connected to that project.
+
+| | Spekrust | Spek |
+|---|---|---|
+| Purpose | Tells whether a FLAC file is really lossless | Shows a spectrogram, you judge it |
+| Files | FLAC, whole folders at once | Nearly every audio format, one file at a time |
+| Verdict, checksum, DR, loudness | Yes | No |
+| Command line results, JSON | Yes | No |
+| Spectrogram | Fixed settings | Choice of window size, range, colours and channel |
+| Saves the picture | No | Yes, as PNG |
+
+Time to read one file and calculate a spectrogram with 900 columns, without a window:
+
+| File | Spekrust | Spek | Spekrust, CPU time | Spek, CPU time |
+|---|--:|--:|--:|--:|
+| 8 s, 16bit/44.1kHz | 23 ms | 21 ms | 20 ms | 65 ms |
+| 4 min, 16bit/44.1kHz | 197 ms | 157 ms | 190 ms | 277 ms |
+| 4 min, 24bit/96kHz | 451 ms | 333 ms | 440 ms | 569 ms |
+| 4 min, 24bit/192kHz | 738 ms | 620 ms | 730 ms | 1067 ms |
+| 4 min, 32bit/44.1kHz | 323 ms | 213 ms | 310 ms | 344 ms |
+| 1 hour, 16bit/44.1kHz | 2.9 s | 2.3 s | 2.9 s | 3.8 s |
+
+Spek is faster because it uses two threads. Spekrust uses one, and less CPU time in
+total. It needed 6 MB of memory, Spek about 53 MB.
+
+The full check, which Spek does not have, takes 1.5 seconds for a 4 minute CD track, and
+3.2 seconds for 12 of them, as it checks several files at once.
+
+Measured in December 2026 on a Ryzen 7 5800H: the median of 5 to 15 runs, with generated
+noise and the files already in memory. Spek was version 0.8.5 from its repository, with
+its default settings and one change: a function that is gone from FFmpeg 9 was replaced by
+its successor. Spek analyses one channel, Spekrust both.
 
 ## Accuracy
 
@@ -82,7 +120,7 @@ The limits are at the top of `src/verdict.rs`.
 - Opus, and sound that was resampled after decoding, has no grid the app knows. Only the
   cutoff gives it away, so it is at most "Suspicious".
 - Some genuine recordings have a hard cutoff, for example from 32 kHz DAT.
-- FLAC in an Ogg container is not supported.
+- FLAC with up to 32 bits is supported, but not in an Ogg container.
 
 ## Install
 

@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=FLAC Checker
+Name=Spekrust
 GenericName=Audio File Checker
 Comment=Finds fake lossless FLAC files and measures their dynamics
-Exec=flac-checker %F
-Icon=flac-checker
+Exec=spekrust %F
+Icon=spekrust
 Terminal=false
 Categories=AudioVideo;Audio;
 MimeType=audio/flac;audio/x-flac;
-StartupWMClass=flac-checker
+StartupWMClass=spekrust

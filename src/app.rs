@@ -9,10 +9,10 @@ use eframe::egui::{
 };
 use egui_extras::{Column, TableBuilder};
 use egui_phosphor::regular as icon;
-use flac_checker::analysis::{self, Measurements, Spectrogram};
-use flac_checker::scan::{self, Event};
-use flac_checker::spectrum;
-use flac_checker::verdict::{Report, Verdict, format_name, time};
+use spekrust::analysis::{self, Measurements, Spectrogram};
+use spekrust::scan::{self, Event};
+use spekrust::spectrum;
+use spekrust::verdict::{Report, Verdict, format_name, time};
 use std::cmp::Ordering as Order;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -26,7 +26,11 @@ mod tests;
 
 /// The font family of the icons.
 const ICONS: &str = "icons";
-const PICTURE: [usize; 2] = [900, 256];
+const PICTURE: [usize; 2] = [900, 512];
+/// What the colours of the picture show, in dB. Below there is only rounding
+/// noise, above nearly nothing.
+const QUIET: f32 = -130.0;
+const LOUD: f32 = -20.0;
 /// Points of the spectrum curve.
 const CURVE: usize = 600;
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
@@ -91,7 +95,8 @@ impl Drop for Loading {
 enum Picture {
     None,
     Loading(Loading),
-    Ready(TextureHandle),
+    /// With its length in seconds.
+    Ready(TextureHandle, f64),
     Failed(String),
 }
 
@@ -201,7 +206,7 @@ impl App {
         if let Picture::Loading(loading) = &self.picture {
             self.picture = match loading.result.try_recv() {
                 Err(TryRecvError::Empty) => return,
-                Ok(Ok(picture)) => Picture::Ready(self.paint(&picture)),
+                Ok(Ok(picture)) => Picture::Ready(self.paint(&picture), picture.seconds),
                 Ok(Err(problem)) => Picture::Failed(problem),
                 Err(TryRecvError::Disconnected) => {
                     Picture::Failed("the spectrogram could not be drawn".into())
@@ -307,7 +312,8 @@ impl App {
     }
 
     fn paint(&self, picture: &Spectrogram) -> TextureHandle {
-        let pixels = picture.levels.iter().map(|&level| heat(level)).collect();
+        let db = |level: u8| spectrum::FLOOR_DB * (1.0 - f32::from(level) / 255.0);
+        let pixels = picture.levels.iter().map(|&l| heat(db(l))).collect();
         let image = ColorImage::new([picture.width, picture.height], pixels);
         self.ctx
             .load_texture("spectrogram", image, TextureOptions::LINEAR)
@@ -378,7 +384,7 @@ impl App {
     fn help(&mut self, ctx: &Context) {
         let modal = Modal::new(Id::unique("help")).show(ctx, |ui| {
             ui.set_max_width(540.0);
-            ui.heading("FLAC Checker");
+            ui.heading("Spekrust");
             ui.label(PURPOSE);
             ui.label("Files are only read, never changed.");
             ui.add_space(8.0);
@@ -568,12 +574,17 @@ impl App {
 
     fn show_picture(&self, ui: &mut Ui, size: egui::Vec2, m: &Measurements) {
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-        let rect = rect.with_min_x(rect.left() + 44.0);
+        let rect = rect
+            .with_min_x(rect.left() + 44.0)
+            .with_max_y(rect.bottom() - 16.0)
+            .with_max_x(rect.right() - 64.0);
+        colour_scale(ui, rect);
         match &self.picture {
-            Picture::Ready(texture) => {
+            Picture::Ready(texture, seconds) => {
                 let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
                 ui.painter()
                     .image(texture.id(), rect, whole, Color32::WHITE);
+                time_axis(ui, rect, *seconds);
             }
             Picture::Failed(problem) => {
                 let text = format!("No spectrogram: {problem}");
@@ -725,6 +736,57 @@ fn note(ui: &Ui, at: egui::Pos2, align: egui::Align2, text: &str) {
         .text(at, align, text, FontId::proportional(11.0), color);
 }
 
+/// To the right of the picture, which fills `rect`: how loud each colour is.
+fn colour_scale(ui: &Ui, rect: Rect) {
+    const PARTS: u32 = 64;
+    let left = rect.right() + 8.0;
+    let right = left + 10.0;
+    let y = |db: f32| rect.top() + (LOUD - db) / (LOUD - QUIET) * rect.height();
+    // One shape: separate ones would show gaps between them.
+    let mut strip = egui::Mesh::default();
+    for i in 0..=PARTS {
+        let db = LOUD + (QUIET - LOUD) * i as f32 / PARTS as f32;
+        strip.colored_vertex(pos2(left, y(db)), heat(db));
+        strip.colored_vertex(pos2(right, y(db)), heat(db));
+    }
+    for i in 0..PARTS {
+        let first = i * 2;
+        strip.add_triangle(first, first + 1, first + 2);
+        strip.add_triangle(first + 1, first + 2, first + 3);
+    }
+    ui.painter().add(strip);
+    let line = Stroke::new(1.0, ui.visuals().weak_text_color());
+    for db in [-30.0, -60.0, -90.0, -120.0] {
+        ui.painter().hline(right..=right + 3.0, y(db), line);
+        let at = pos2(right + 5.0, y(db));
+        note(ui, at, egui::Align2::LEFT_CENTER, &format!("{db} dB"));
+    }
+}
+
+/// Below the picture, which fills `rect`.
+fn time_axis(ui: &Ui, rect: Rect, seconds: f64) {
+    let line = Stroke::new(1.0, ui.visuals().weak_text_color());
+    for second in time_ticks(seconds, rect.width()) {
+        let x = rect.left() + (f64::from(second) / seconds) as f32 * rect.width();
+        ui.painter()
+            .vline(x, rect.bottom()..=rect.bottom() + 3.0, line);
+        let at = pos2(x, rect.bottom() + 3.0);
+        note(ui, at, egui::Align2::CENTER_TOP, &time(second.into()));
+    }
+}
+
+/// Round times in seconds, with room for the text between them.
+fn time_ticks(seconds: f64, width: f32) -> impl Iterator<Item = u32> {
+    const STEPS: [u32; 12] = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800];
+    let least = seconds * 50.0 / f64::from(width.max(1.0));
+    let step = STEPS.into_iter().find(|s| f64::from(*s) >= least);
+    // Whole hours for very long files.
+    let step = step.unwrap_or((least / 3600.0).ceil() as u32 * 3600);
+    (0..)
+        .step_by(step.max(1) as usize)
+        .take_while(move |t| f64::from(*t) <= seconds)
+}
+
 /// Round frequencies in kHz up to `top`.
 fn ticks(top: f32) -> impl Iterator<Item = f32> {
     let step = if top > 60.0 {
@@ -816,7 +878,7 @@ fn compare(a: &Row, b: &Row, column: usize) -> Order {
 }
 
 /// From black over purple and orange to white, like most spectrograms.
-fn heat(level: u8) -> Color32 {
+fn heat(db: f32) -> Color32 {
     const STOPS: [[f32; 3]; 6] = [
         [0.0, 0.0, 8.0],
         [40.0, 12.0, 90.0],
@@ -825,8 +887,7 @@ fn heat(level: u8) -> Color32 {
         [250.0, 180.0, 40.0],
         [255.0, 255.0, 220.0],
     ];
-    // Below -130 dB there is only rounding noise, above -20 dB nearly nothing.
-    let x = ((f32::from(level) / 255.0 - 0.13) / 0.74).clamp(0.0, 1.0) * 5.0;
+    let x = ((db - QUIET) / (LOUD - QUIET)).clamp(0.0, 1.0) * 5.0;
     let i = (x as usize).min(4);
     let part = x - i as f32;
     let [r, g, b] =

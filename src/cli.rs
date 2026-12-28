@@ -1,7 +1,7 @@
-//! `flac-checker --scan`: the same checks without a window.
+//! `spekrust --scan`: the same checks without a window.
 
-use flac_checker::scan::{self, Event};
-use flac_checker::verdict::{Report, Verdict, format_name, time};
+use spekrust::scan::{self, Event};
+use spekrust::verdict::{Report, Verdict, format_name, time};
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -10,10 +10,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 pub const HELP: &str = "\
 Finds fake lossless FLAC files and measures their dynamics.
 
-  flac-checker [FILE or FOLDER]...           open the window
-  flac-checker --scan FILE or FOLDER...      print the results
-  flac-checker --scan --json FILE or FOLDER...
-                                             one JSON object per line
+  spekrust [FILE or FOLDER]...           open the window
+  spekrust --scan FILE or FOLDER...      print the results
+  spekrust --scan --json FILE or FOLDER...
+                                         one JSON object per line
 
 Exit code of --scan: 0 all fine, 1 something was found, 2 a file could not be
 checked.

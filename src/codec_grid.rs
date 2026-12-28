@@ -318,7 +318,10 @@ impl Mp3Bank {
                 };
             }
             let mut folded = [0f32; SLOTS];
-            fold(|n| input[n] * self.slope[n], &mut folded);
+            for (x, slope) in input.iter_mut().zip(&self.slope) {
+                *x *= slope;
+            }
+            fold(&input, &mut folded);
             for (x, row) in folded.iter().zip(&self.mdct) {
                 for (line, share) in lines[band].iter_mut().zip(row) {
                     *line += x * share;
@@ -338,11 +341,17 @@ impl Mp3Bank {
 
 /// Folds two halves of an MDCT frame into one, so that a DCT-IV finishes it.
 #[inline]
-fn fold(frame: impl Fn(usize) -> f32, out: &mut [f32]) {
+fn fold(frame: &[f32], out: &mut [f32]) {
     let half = out.len() / 2;
-    for n in 0..half {
-        out[n] = -frame(3 * half - 1 - n) - frame(3 * half + n);
-        out[half + n] = frame(n) - frame(2 * half - 1 - n);
+    let (rising, falling) = frame.split_at(2 * half);
+    let (first, second) = out.split_at_mut(half);
+    let pairs = falling[..half].iter().rev().zip(&falling[half..]);
+    for (out, (a, b)) in first.iter_mut().zip(pairs) {
+        *out = -a - b;
+    }
+    let pairs = rising[..half].iter().zip(rising[half..].iter().rev());
+    for (out, (a, b)) in second.iter_mut().zip(pairs) {
+        *out = a - b;
     }
 }
 
@@ -407,23 +416,34 @@ impl Mdct {
 
     /// The coefficients of one frame of `2 * AAC_HOP` samples.
     fn transform(&self, sound: &[f32], work: &mut Work) {
-        let (sound, window) = (&sound[..2 * AAC_HOP], &self.window[..2 * AAC_HOP]);
-        fold(|n| sound[n] * window[n], &mut work.folded);
-        for (n, (z, twist)) in work.fft.iter_mut().zip(&self.twist).enumerate() {
-            *z = Complex32::new(work.folded[2 * n], work.folded[AAC_HOP - 1 - 2 * n]) * twist;
+        // The steps around the FFT take longer than the FFT itself. Iterators let
+        // the compiler work on several numbers at once, indexes do not.
+        let inputs = sound.iter().zip(&self.window);
+        for (out, (x, w)) in work.windowed.iter_mut().zip(inputs) {
+            *out = x * w;
+        }
+        fold(&work.windowed, &mut work.folded);
+        let front = work.folded.as_chunks::<2>().0.iter();
+        let back = work.folded.as_chunks::<2>().0.iter().rev();
+        let twisted = work.fft.iter_mut().zip(&self.twist);
+        for ((z, twist), (front, back)) in twisted.zip(front.zip(back)) {
+            *z = Complex32::new(front[0], back[1]) * twist;
         }
         self.fft
             .process_with_scratch(&mut work.fft, &mut work.scratch);
-        for (k, (z, twist)) in work.fft.iter().zip(&self.twist).enumerate() {
-            let z = z * twist;
-            work.lines[2 * k] = z.re;
-            work.lines[AAC_HOP - 1 - 2 * k] = -z.im;
+        for (z, twist) in work.fft.iter_mut().zip(&self.twist) {
+            *z *= twist;
+        }
+        let lines = work.lines.as_chunks_mut::<2>().0.iter_mut();
+        for (line, (z, mirror)) in lines.zip(work.fft.iter().zip(work.fft.iter().rev())) {
+            *line = [z.re, -mirror.im];
         }
     }
 
     /// How full the coefficients are for each of the 1024 possible starts.
     fn fill(&self, sound: &[f32]) -> Vec<f32> {
         let mut work = Work {
+            windowed: vec![0.0; 2 * AAC_HOP],
             folded: vec![0.0; AAC_HOP],
             fft: vec![Complex32::default(); AAC_HOP / 2],
             scratch: vec![Complex32::default(); self.fft.get_inplace_scratch_len()],
@@ -444,6 +464,7 @@ impl Mdct {
 
 /// Memory that every transform needs.
 struct Work {
+    windowed: Vec<f32>,
     folded: Vec<f32>,
     fft: Vec<Complex32>,
     scratch: Vec<Complex32>,
@@ -477,6 +498,7 @@ mod tests {
 
     fn work(mdct: &Mdct) -> Work {
         Work {
+            windowed: vec![0.0; 2 * AAC_HOP],
             folded: vec![0.0; AAC_HOP],
             fft: vec![Complex32::default(); AAC_HOP / 2],
             scratch: vec![Complex32::default(); mdct.fft.get_inplace_scratch_len()],

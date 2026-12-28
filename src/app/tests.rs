@@ -110,12 +110,44 @@ fn the_arrow_keys_open_the_details() {
         window.run_steps(2);
     }
     wait_until(&mut window, "drawn", |app| {
-        matches!(app.picture, Picture::Ready(_))
+        matches!(app.picture, Picture::Ready(..))
     });
     assert!(window.query_by_label_contains("No traces").is_some());
     window.key_press(Key::ArrowDown);
     window.run_steps(3);
     assert!(window.query_by_label_contains("Cannot check").is_some());
+}
+
+#[test]
+fn the_times_below_the_picture_are_round() {
+    let ticks = |seconds, width| time_ticks(seconds, width).collect::<Vec<_>>();
+    assert_eq!(ticks(0.4, 600.0), [0]);
+    assert_eq!(ticks(3.0, 600.0), [0, 1, 2, 3]);
+    assert_eq!(
+        ticks(245.0, 600.0),
+        [0, 30, 60, 90, 120, 150, 180, 210, 240]
+    );
+    assert_eq!(ticks(245.0, 200.0), [0, 120, 240]);
+    // Never too many, whatever the length.
+    for seconds in [1.0, 59.0, 4000.0, 1e5, 1e9] {
+        assert!(ticks(seconds, 600.0).len() <= 13);
+    }
+    assert_eq!(ticks(10.0, 0.0), [0]);
+}
+
+#[test]
+fn louder_is_brighter_over_the_whole_scale() {
+    let light = |db| {
+        heat(db).to_array()[..3]
+            .iter()
+            .map(|&c| u32::from(c))
+            .sum::<u32>()
+    };
+    let steps: Vec<u32> = (0..=11).map(|i| light(QUIET + 10.0 * i as f32)).collect();
+    assert!(steps.is_sorted_by(|a, b| a < b), "{steps:?}");
+    // Nothing changes outside.
+    assert_eq!(heat(spectrum::FLOOR_DB), heat(QUIET));
+    assert_eq!(heat(0.0), heat(LOUD));
 }
 
 #[test]

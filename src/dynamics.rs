@@ -158,6 +158,14 @@ impl HoleFinder {
         self.position += 1;
     }
 
+    /// Goes on after `samples` that could not be read. They are no hole.
+    pub fn skip(&mut self, samples: u64) {
+        self.position += samples;
+        self.zeros = 0;
+        self.before.clear();
+        self.open = None;
+    }
+
     /// Where the holes start, in samples.
     pub fn finish(self) -> Vec<u64> {
         self.holes

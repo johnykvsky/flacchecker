@@ -24,8 +24,18 @@ fn crc(data: &[u8], bits: u32, polynomial: u32) -> u32 {
     })
 }
 
-/// Stereo, with `bits` of 16 or 24.
+/// Stereo, with `bits` of 16, 24 or 32.
 pub fn write(path: &Path, rate: u32, bits: u32, sound: &[[i32; 2]]) {
+    let size = match bits {
+        16 => 0x18,
+        24 => 0x1C,
+        _ => 0x1E,
+    };
+    write_with(path, rate, bits, size, sound);
+}
+
+/// `format_byte` is the byte with the channels and bits in the header of every block.
+pub fn write_with(path: &Path, rate: u32, bits: u32, format_byte: u8, sound: &[[i32; 2]]) {
     let bytes = (bits / 8) as usize;
     let mut md5 = Md5::new();
     for x in sound.iter().flatten() {
@@ -40,7 +50,7 @@ pub fn write(path: &Path, rate: u32, bits: u32, sound: &[[i32; 2]]) {
     file.extend(format.to_be_bytes());
     file.extend(md5.finalize());
     for (number, block) in sound.chunks(BLOCK).enumerate() {
-        let mut frame = vec![0xFF, 0xF8, 0x70, if bits == 16 { 0x18 } else { 0x1C }];
+        let mut frame = vec![0xFF, 0xF8, 0x70, format_byte];
         let number = char::from_u32(number as u32).unwrap();
         frame.extend(number.to_string().as_bytes());
         frame.extend((block.len() as u16 - 1).to_be_bytes());

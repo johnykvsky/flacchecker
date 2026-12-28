@@ -1,6 +1,6 @@
 [package]
-name = "flac-checker"
-version = "0.0.1"
+name = "spekrust"
+version = "0.0.2"
 edition = "2024"
 # What eframe 0.38 needs. CI checks that this version still builds.
 rust-version = "1.95"
@@ -16,6 +16,8 @@ egui_extras = { version = "0.38.1", default-features = false }
 egui-phosphor = { version = "0.15", default-features = false, features = ["regular"] }
 rfd = "0.18"
 claxon = "0.4.3"
+# Only for more than 24 bits, which claxon cannot read. claxon is faster.
+flac-codec = { version = "1.3.3", default-features = false }
 ebur128 = "0.1.11"
 md-5 = "0.11"
 rustfft = "6"

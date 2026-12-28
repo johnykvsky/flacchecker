@@ -2,16 +2,14 @@
 
 use crate::codec_grid::{self, Grid, SEGMENT_LEN, Segment};
 use crate::dynamics::{ClipMeter, DrMeter, HoleFinder};
+use crate::reader::{Cancelled, Reader};
 use crate::spectrum::{self, Analyser, Edge};
-use claxon::frame::Block;
-use claxon::{FlacReader, input::BufferedReader};
+use crate::verdict::time;
 use ebur128::{EbuR128, Mode};
 use md5::{Digest, Md5};
 use serde::Serialize;
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 /// Pieces kept for the codec check. The loudest ones are used.
 const KEPT_SEGMENTS: u64 = 16;
@@ -35,7 +33,7 @@ pub struct Measurements {
     pub used_bits: u32,
     pub seconds: f64,
     pub checksum: Checksum,
-    /// Why reading stopped before the end.
+    /// What is broken or missing.
     pub damage: Option<String>,
     /// In dBFS.
     pub peak_db: Option<f32>,
@@ -55,81 +53,26 @@ pub struct Measurements {
     pub spectrum: Vec<f32>,
 }
 
-type Reader = FlacReader<File>;
-
-fn open(path: &Path) -> Result<Reader, String> {
-    let mut file = File::open(path).map_err(|e| e.to_string())?;
-    skip_id3(&mut file).map_err(|e| e.to_string())?;
-    FlacReader::new(file).map_err(|e| format!("not a readable FLAC file: {e}"))
-}
-
-/// Some taggers put an MP3 tag in front. Players skip it, claxon does not.
-fn skip_id3(file: &mut File) -> std::io::Result<()> {
-    let mut head = Vec::new();
-    file.by_ref().take(10).read_to_end(&mut head)?;
-    let size = match head[..] {
-        [b'I', b'D', b'3', _, _, flags, a, b, c, d] => {
-            let size = [a, b, c, d]
-                .iter()
-                .fold(0, |n, x| n << 7 | u64::from(x & 127));
-            // The tag, its header, and a footer if there is one.
-            10 + size + if flags & 16 != 0 { 10 } else { 0 }
-        }
-        _ => 0,
-    };
-    file.seek(SeekFrom::Start(size)).map(drop)
-}
-
-/// Why reading stopped before the end.
-enum Stop {
-    Cancelled,
-    Damage(String),
-    Unsupported(&'static str),
-}
-
-/// Calls `each` for every block.
-fn read(
-    reader: &mut Reader,
-    cancel: &AtomicBool,
-    mut each: impl FnMut(&Block),
-) -> Result<(), Stop> {
-    let mut blocks: claxon::frame::FrameReader<&mut BufferedReader<File>> = reader.blocks();
-    let mut buffer = Vec::new();
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(Stop::Cancelled);
-        }
-        match blocks.read_next_or_eof(buffer) {
-            Ok(Some(block)) => {
-                each(&block);
-                buffer = block.into_buffer();
-            }
-            Ok(None) => return Ok(()),
-            Err(claxon::Error::Unsupported(what)) => return Err(Stop::Unsupported(what)),
-            Err(e) => return Err(Stop::Damage(e.to_string())),
-        }
-    }
-}
-
 /// Fails if the file cannot be opened. Damage further on is a measurement.
 pub fn measure(path: &Path, cancel: &AtomicBool) -> Result<Measurements, String> {
-    let mut reader = open(path)?;
-    let info = reader.streaminfo();
+    let mut reader = Reader::open(path)?;
+    let info = reader.info;
     let (rate, channels, bits) = (info.sample_rate, info.channels, info.bits_per_sample);
     if rate == 0 || channels == 0 {
         return Err("not a readable FLAC file: no sample rate".into());
     }
     let mut meters = Meters::new(rate, channels, bits, info.samples)?;
-    let mut damage = match read(&mut reader, cancel, |block| meters.add(block)) {
-        Ok(()) => None,
-        Err(Stop::Damage(damage)) => Some(damage),
-        // Nothing wrong with the file, but the measurements would be.
-        Err(Stop::Unsupported(what)) => {
-            return Err(format!(
-                "it uses a rare kind of FLAC that is not supported: {what}"
-            ));
-        }
-        Err(Stop::Cancelled) => return Err("cancelled".into()),
+    let mut damage = match reader.read(cancel, |at, channels| meters.add(at, channels)) {
+        Ok(damage) => damage.map(|d| {
+            let seconds = |samples: u64| samples as f64 / f64::from(rate);
+            let what = d.what.trim_end_matches('.');
+            let lost = match d.lost {
+                0 => String::new(),
+                lost => format!(", {:.2} seconds are lost", seconds(lost)),
+            };
+            format!("{what}, at {}{lost}", time(seconds(d.at)))
+        }),
+        Err(Cancelled) => return Err("cancelled".into()),
     };
     if let (None, Some(expected)) = (&damage, info.samples)
         && expected != meters.samples
@@ -200,17 +143,22 @@ impl Meters {
         })
     }
 
-    fn add(&mut self, block: &Block) {
-        let len = block.duration() as usize;
+    fn add(&mut self, at: u64, channels: &[&[i32]]) {
         // The format in the header holds for the whole file.
-        if block.channels() != self.channels {
+        if channels.len() != self.channels as usize {
             return;
         }
-        let channels: Vec<&[i32]> = (0..self.channels).map(|c| block.channel(c)).collect();
+        if at > self.samples {
+            // Sound from both sides of a broken place does not belong together.
+            self.holes.skip(at - self.samples);
+            self.waiting.clear();
+            self.samples = at;
+        }
+        let len = channels[0].len();
         let width = self.bits.div_ceil(8) as usize;
         self.bytes.clear();
         for i in 0..len {
-            for channel in &channels {
+            for channel in channels {
                 self.bytes
                     .extend_from_slice(&channel[i].to_le_bytes()[..width]);
             }
@@ -255,7 +203,7 @@ impl Meters {
         }
         self.waiting.drain(..used);
 
-        self.keep_segments(&channels, len as u64);
+        self.keep_segments(channels, len as u64);
         self.samples += len as u64;
     }
 
@@ -281,7 +229,11 @@ impl Meters {
             }
             let range = at as usize..(at + left).min(len) as usize;
             at = range.end as u64;
-            if let Some(segment) = self.segments.last_mut().filter(|_| index < 256) {
+            if let Some(segment) = self.segments.last_mut()
+                // Without a part in a broken place, it is not used.
+                && segment.start + inside == position
+                && segment.left.len() as u64 == inside
+            {
                 let part = |c: &[i32]| {
                     c[range.clone()]
                         .iter()
@@ -360,70 +312,108 @@ impl Meters {
 pub struct Spectrogram {
     pub width: usize,
     pub height: usize,
+    /// How much time all columns are together, also those that stay empty.
+    pub seconds: f64,
     /// Row by row, the highest frequency first.
     pub levels: Vec<u8>,
 }
 
-/// Reads the file again for a picture of about `width` columns.
+/// Reads the file again for a picture of about `width` columns. What could not be
+/// read stays empty.
 pub fn spectrogram(
     path: &Path,
     width: usize,
     height: usize,
     cancel: &AtomicBool,
 ) -> Result<Spectrogram, String> {
-    let mut reader = open(path)?;
-    let info = reader.streaminfo();
-    let len = (height * 2).next_power_of_two();
+    let mut reader = Reader::open(path)?;
+    let info = reader.info;
+    let len = (spectrum::fft_len(info.sample_rate) / 2).max((height * 2).next_power_of_two());
     let mut analyser = Analyser::new(len);
     let scale = 1.0 / (1u64 << (info.bits_per_sample.max(1) - 1)) as f32;
     // A file without a length gets a column for every second.
     let samples = info
         .samples
-        .unwrap_or(u64::from(info.sample_rate) * width as u64);
-    let per_column = (samples as usize / width).max(1);
-    let mut columns: Vec<Vec<f32>> = Vec::new();
+        .unwrap_or(u64::from(info.sample_rate) * width as u64)
+        .max(1);
+    let column_at = |sample: u64| (sample as u128 * width as u128 / u128::from(samples)) as usize;
+    // Pieces of a short file overlap, so that every column gets one.
+    let step = (samples as usize / width).clamp(1, len);
+    // For each column the sum of the levels in dB, and how many there are. A mean
+    // of the power would hide short gaps, which encoders leave.
+    let mut columns: Vec<(Vec<f32>, f32)> = Vec::new();
+    let mut loudest = vec![0f32; height];
     let mut waiting: Vec<[f32; 2]> = Vec::new();
-    let mut position = 0;
-    let stopped = read(&mut reader, cancel, |block| {
-        let right = block.channel(1.min(block.channels() - 1));
-        for (&l, &r) in block.channel(0).iter().zip(right) {
+    // Where `waiting` starts, and where the sound ends.
+    let (mut position, mut end) = (0, 0);
+    let stopped = reader.read(cancel, |at, channels| {
+        if at > end {
+            waiting.clear();
+            position = at;
+        }
+        end = at + channels[0].len() as u64;
+        let right = channels[1.min(channels.len() - 1)];
+        for (&l, &r) in channels[0].iter().zip(right) {
             waiting.push([l as f32 * scale, r as f32 * scale]);
         }
         let mut used = 0;
-        while waiting.len() - used >= len {
-            let column = position / per_column;
+        while waiting.len() >= used + len {
+            let column = column_at(position + len as u64 / 2);
             // Four times the picture is plenty for a file with a wrong length.
             if column < width * 4 {
-                columns.resize(columns.len().max(column + 1), vec![0.0; height]);
-                let out = &mut columns[column];
+                if columns.len() <= column {
+                    columns.resize(column + 1, (vec![0.0; height], 0.0));
+                }
+                loudest.fill(0.0);
                 analyser.run(&waiting[used..used + len], |k, power| {
                     let row = k * height / (len / 2);
-                    out[row] = out[row].max(power);
+                    loudest[row] = loudest[row].max(power);
                 });
+                let (sums, count) = &mut columns[column];
+                for (sum, power) in sums.iter_mut().zip(&loudest) {
+                    *sum += spectrum::to_db(f64::from(*power));
+                }
+                *count += 1.0;
             }
-            used += len;
-            position += len;
+            used += step;
+            position += step as u64;
         }
         waiting.drain(..used);
     });
-    if columns.is_empty() {
-        return Err(match stopped {
-            Err(Stop::Cancelled) => "cancelled".into(),
-            Err(Stop::Damage(what)) => what,
-            Err(Stop::Unsupported(what)) => format!("not supported: {what}"),
-            Ok(()) => "too short".into(),
-        });
+    let damage = stopped.map_err(|Cancelled| "cancelled")?;
+    let (Some(first), Some(last)) = (
+        columns.iter().position(|c| c.1 > 0.0),
+        columns.last().cloned(),
+    ) else {
+        return Err(damage.map_or("too short".into(), |d| d.what));
+    };
+    // The middle of a piece is never quite at the start or the end.
+    if first <= column_at(len as u64) {
+        let copy = columns[first].clone();
+        columns[..first].fill(copy);
+    }
+    let reached = column_at(end.saturating_sub(1)).min(width * 4 - 1) + 1;
+    columns.resize(columns.len().max(reached), last);
+    // Nothing for the part that is missing at the end.
+    if info.samples.is_some() {
+        columns.resize(columns.len().max(width), (vec![0.0; height], 0.0));
     }
     let mut levels = Vec::with_capacity(columns.len() * height);
     for row in (0..height).rev() {
-        for column in &columns {
-            let db = spectrum::to_db(f64::from(column[row]));
+        for (sums, count) in &columns {
+            let db = if *count > 0.0 {
+                sums[row] / count
+            } else {
+                spectrum::FLOOR_DB
+            };
             levels.push((255.0 * (1.0 - db / spectrum::FLOOR_DB)).clamp(0.0, 255.0) as u8);
         }
     }
+    let seconds = samples as f64 / f64::from(info.sample_rate.max(1));
     Ok(Spectrogram {
         width: columns.len(),
         height,
+        seconds: seconds * columns.len() as f64 / width as f64,
         levels,
     })
 }

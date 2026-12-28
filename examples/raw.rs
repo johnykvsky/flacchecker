@@ -12,7 +12,7 @@ fn main() {
             scope.spawn(|| {
                 while let Some(file) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let file = Path::new(file);
-                    match flac_checker::analysis::measure(file, &AtomicBool::new(false)) {
+                    match spekrust::analysis::measure(file, &AtomicBool::new(false)) {
                         Ok(m) => println!("{}", serde_json::json!({"file": file, "m": m})),
                         Err(e) => eprintln!("{}: {e}", file.display()),
                     }
