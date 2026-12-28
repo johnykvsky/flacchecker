@@ -172,9 +172,18 @@ The limits are at the top of `src/verdict.rs`.
 - In FLAC, WavPack and APE files the check goes on after a broken place. In other formats,
   small damage may not be noticed.
 
-## Install
+## Download
 
-Needs Rust 1.97.1 or newer.
+[Releases](https://github.com/johnykvsky/spekrust/releases) have a build for x86-64, made on
+Ubuntu 24.04: it needs glibc 2.39 or newer, and OpenGL. To install it for the current user,
+with `~/.local/bin` in your `PATH`:
+
+    tar -xzf spekrust-*-linux-x86_64.tar.gz -C ~/.local --strip-components=1
+    update-desktop-database ~/.local/share/applications
+
+## Build and install
+
+Needs Rust 1.97.1 or newer, and OpenGL to run.
 
     make build
     make install
