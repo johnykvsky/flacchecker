@@ -14,6 +14,10 @@ use spekrust::verdict::time;
 pub(super) const QUIET: f32 = -130.0;
 pub(super) const LOUD: f32 = -20.0;
 
+/// The graphs go a bit higher than the sound can: to 24 kHz for a CD. Without this
+/// space a good file looks cut off at the top.
+pub(super) const SPACE_ABOVE: f32 = 24.0 / 22.05;
+
 pub(super) struct Drawn {
     texture: TextureHandle,
     /// For the values under the mouse.
@@ -26,6 +30,7 @@ pub(super) struct Drawn {
 /// How much the graphs show. Two files share it, or the same sound would be at
 /// different places.
 pub(super) struct Scale {
+    /// The top of the graphs, with `SPACE_ABOVE`.
     pub(super) khz: f32,
     pub(super) seconds: f64,
 }
@@ -45,6 +50,7 @@ impl Scale {
                 scale.seconds = scale.seconds.max(drawn.seconds);
             }
         }
+        scale.khz *= SPACE_ABOVE;
         scale
     }
 }
@@ -100,6 +106,7 @@ pub(super) fn show_picture(ui: &mut Ui, size: egui::Vec2, view: &View, scale: &S
             let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
             ui.painter()
                 .image(drawn.texture.id(), part, whole, Color32::WHITE);
+            limit(ui, rect, part.top(), drawn.khz * 2.0);
             time_axis(ui, rect, scale.seconds);
         }
         Picture::Failed(problem) => {
@@ -256,6 +263,18 @@ pub(super) fn show_curves(ui: &mut Ui, size: egui::Vec2, views: &[View], scale: 
         let label = format!("Cutoff {:.1} kHz", hz / 1000.0);
         tag(ui, at, align, &label, color);
         below += 17.0;
+    }
+}
+
+/// Marks where the sound has to end, or it could be taken for a cutoff.
+fn limit(ui: &Ui, rect: Rect, y: f32, rate: f32) {
+    let line = Stroke::new(1.0, ui.visuals().weak_text_color());
+    ui.painter().hline(rect.x_range(), y, line);
+    // A very low graph has no room for it.
+    if y - rect.top() >= 13.0 {
+        let at = pos2(rect.right() - 4.0, y - 1.0);
+        let text = format!("Limit of {rate} kHz files");
+        note(ui, at, egui::Align2::RIGHT_BOTTOM, &text);
     }
 }
 

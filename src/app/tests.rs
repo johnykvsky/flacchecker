@@ -1,6 +1,6 @@
 //! Uses the window like a person would. No display is needed.
 
-use super::graphs::{LOUD, QUIET, heat, level_at, time_ticks};
+use super::graphs::{LOUD, QUIET, SPACE_ABOVE, heat, level_at, time_ticks};
 use super::*;
 use eframe::App as _;
 use egui_kittest::Harness;
@@ -324,7 +324,7 @@ fn the_dialog_asks_for_two_files_to_compare() {
     assert!(pair.iter().all(|view| !view.curve.is_empty()));
     // Both are as high as the higher one, and as long as the longer one.
     let scale = Scale::of(pair);
-    assert_eq!(scale.khz, 48.0);
+    assert_eq!(scale.khz, 48.0 * SPACE_ABOVE);
     assert!((scale.seconds - 200_000.0 / 44_100.0).abs() < 0.1);
     // Back to the file from before.
     press(&mut window, Key::Escape);

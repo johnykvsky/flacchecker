@@ -84,6 +84,9 @@ window: click them, or use the arrow keys.
 
 ![The help: what each verdict and column means](screenshot-help.png)
 
+The music in the first two pictures is "The Decision" by Loyalty Freak Music (public domain,
+CC0). The fake and the MP3 were made from it for these pictures.
+
 ## Compared with Spek
 
 [Spek](https://github.com/alexkay/spek) is a well-known free program that draws the
