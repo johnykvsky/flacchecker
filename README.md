@@ -4,8 +4,8 @@
 
 Finds fake lossless FLAC files and measures their dynamics.
 
-[![CI](https://github.com/johnykvsky/flacchecker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnykvsky/flacchecker/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjohnykvsky%2Fflacchecker%2Fmain%2FCargo.toml&query=%24.package.version&prefix=v&label=version&color=brightgreen)
+[![CI](https://github.com/johnykvsky/spekrust/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnykvsky/spekrust/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjohnykvsky%2Fspekrust%2Fmain%2FCargo.toml&query=%24.package.version&prefix=v&label=version&color=brightgreen)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-orange)
 ![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey)
