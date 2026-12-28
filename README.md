@@ -1,6 +1,6 @@
 <img src="data/spekrust.svg" alt="" width="96">
 
-# Spekrust
+# spekrust
 
 Finds fake lossless music files, shows their spectrogram and measures their dynamics.
 Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
@@ -14,8 +14,8 @@ Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 
 ![One file: the verdict, the numbers behind it, and the spectrogram of a fake](screenshot.png)
 
-**Spekrust or [Spek](https://github.com/alexkay/spek)?** Spek draws a spectrogram and leaves
-the judging to you. Spekrust draws one too, but also tells whether the file is a fake, checks
+**spekrust or [Spek](https://github.com/alexkay/spek)?** Spek draws a spectrogram and leaves
+the judging to you. spekrust draws one too, but also tells whether the file is a fake, checks
 it for damage, measures DR and loudness, compares two files side by side, and does whole
 folders at once. Spek reads more formats and has more settings for the picture.
 [More, with a benchmark](#compared-with-spek)
@@ -95,10 +95,10 @@ spectrogram of an audio file. It is written in C++, uses FFmpeg and wxWidgets, a
 runs on Windows, macOS and BSD. Its latest release, 0.8.5, is from January 2023, and the
 latest change to its code from July 2023 (as of December 2026).
 
-Spekrust is inspired by Spek, and its name is a nod to it. It is a separate program, with
+spekrust is inspired by Spek, and its name is a nod to it. It is a separate program, with
 no shared code and no connection to that project.
 
-| | Spekrust | Spek |
+| | spekrust | Spek |
 |---|---|---|
 | Purpose | Tells whether a file is really lossless | Shows a spectrogram, you judge it |
 | Formats | [The common ones](#formats), lossless and lossy | Nearly every audio format |
@@ -110,7 +110,7 @@ no shared code and no connection to that project.
 
 Time to read one file and calculate a spectrogram with 900 columns, without a window:
 
-| File | Spekrust | Spek | Spekrust, CPU time | Spek, CPU time |
+| File | spekrust | Spek | spekrust, CPU time | Spek, CPU time |
 |---|--:|--:|--:|--:|
 | 8 s, 16bit/44.1kHz | 23 ms | 21 ms | 20 ms | 65 ms |
 | 4 min, 16bit/44.1kHz | 197 ms | 157 ms | 190 ms | 277 ms |
@@ -119,7 +119,7 @@ Time to read one file and calculate a spectrogram with 900 columns, without a wi
 | 4 min, 32bit/44.1kHz | 323 ms | 213 ms | 310 ms | 344 ms |
 | 1 hour, 16bit/44.1kHz | 2.9 s | 2.3 s | 2.9 s | 3.8 s |
 
-Spek is faster because it uses two threads. Spekrust uses one, and less CPU time in
+Spek is faster because it uses two threads. spekrust uses one, and less CPU time in
 total. It needed 6 MB of memory, Spek about 53 MB.
 
 The full check, which Spek does not have, takes 1.1 seconds for a 4 minute CD track, and
@@ -128,7 +128,7 @@ The full check, which Spek does not have, takes 1.1 seconds for a 4 minute CD tr
 Measured with FLAC files in December 2026 on a Ryzen 7 5800H: the median of 5 to 15 runs, with generated
 noise and the files already in memory. Spek was version 0.8.5 from its repository, with
 its default settings and one change: a function that is gone from FFmpeg 9 was replaced by
-its successor. Spek analyses one channel, Spekrust both.
+its successor. Spek analyses one channel, spekrust both.
 
 ## Accuracy
 

@@ -345,12 +345,12 @@ fn the_window_and_the_picture_are_named_after_the_files() {
     let dir = files();
     let mut window = start(Vec::new());
     window.run_steps(2);
-    assert_eq!(window.state().title, "Spekrust");
+    assert_eq!(window.state().title, "spekrust");
     assert!(!window.state().can_save(), "nothing to save");
     let [good, cut] = ["good.flac", "cut.flac"].map(|name| dir.path().join(name));
     app(&mut window).add(vec![good.clone()]);
     wait_until(&mut window, "drawn", |app| shows(app, "good.flac"));
-    assert_eq!(window.state().title, "good.flac – Spekrust");
+    assert_eq!(window.state().title, "good.flac – spekrust");
     assert_eq!(window.state().picture_name(), "good.png");
     assert!(window.state().can_save());
     // Below the toolbar, and inside the window.
@@ -360,7 +360,7 @@ fn the_window_and_the_picture_are_named_after_the_files() {
     wait_until(&mut window, "drawn", |app| {
         compares(app, ["good.flac", "cut.flac"])
     });
-    assert_eq!(window.state().title, "good.flac and cut.flac – Spekrust");
+    assert_eq!(window.state().title, "good.flac and cut.flac – spekrust");
     assert_eq!(window.state().picture_name(), "good vs cut.png");
 }
 

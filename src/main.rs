@@ -57,7 +57,7 @@ fn main() -> ExitCode {
         state.set_aside();
     }
     let mut viewport = ViewportBuilder::default()
-        .with_title("Spekrust")
+        .with_title("spekrust")
         .with_app_id(APP_ID);
     viewport = state
         .value

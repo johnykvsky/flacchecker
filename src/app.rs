@@ -578,7 +578,7 @@ impl App {
         if !parts.is_empty() {
             parts.push_str(" – ");
         }
-        let title = parts + "Spekrust";
+        let title = parts + "spekrust";
         if self.title != title {
             self.ctx
                 .send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -646,7 +646,7 @@ impl App {
     fn help(&mut self, ctx: &Context) {
         let modal = Modal::new(Id::unique("help")).show(ctx, |ui| {
             ui.set_max_width(540.0);
-            ui.heading("Spekrust");
+            ui.heading("spekrust");
             ui.label(PURPOSE);
             ui.label("Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.");
             ui.label("Files are only read, never changed.");

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Spekrust
+Name=spekrust
 GenericName=Audio File Checker
 Comment=Finds fake lossless music files and measures their dynamics
 Exec=spekrust %F
