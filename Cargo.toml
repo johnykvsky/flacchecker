@@ -1,0 +1,60 @@
+[package]
+name = "flac-checker"
+version = "0.0.1"
+edition = "2024"
+# What eframe 0.38 needs. CI checks that this version still builds.
+rust-version = "1.95"
+description = "Finds fake lossless FLAC files and measures their dynamics"
+license = "MIT"
+
+[dependencies]
+# system_fonts: file names in any script.
+# glow (OpenGL) starts faster and is smaller than the default wgpu.
+eframe = { version = "0.38.1", default-features = false, features = ["clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
+egui_extras = { version = "0.38.1", default-features = false }
+# The icons of the toolbar. `regular` is one of its fonts.
+egui-phosphor = { version = "0.15", default-features = false, features = ["regular"] }
+rfd = "0.18"
+claxon = "0.4.3"
+ebur128 = "0.1.11"
+md-5 = "0.10"
+rustfft = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Not used in code. Same version as eframe uses: without this feature the
+# window has no title bar on GNOME Wayland.
+# The desktop's light or dark setting. `service` is for its tests.
+zbus = { version = "6.8", default-features = false, features = ["default-rt", "service"] }
+winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita"] }
+
+[dev-dependencies]
+# Without its `eframe` feature, which turns accesskit on: that builds zbus 5.
+egui_kittest = { version = "0.38.1", default-features = false }
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "deny"
+
+# `make lint` and CI turn warnings into errors. Tests are exempt, see clippy.toml.
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+dbg_macro = "warn"
+allow_attributes_without_reason = "warn"
+
+# Dependencies draw and decode; unoptimised they make debug builds sluggish.
+# The analysis is number crunching: useless without optimisation.
+[profile.dev]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

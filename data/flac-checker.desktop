@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FLAC Checker
+GenericName=Audio File Checker
+Comment=Finds fake lossless FLAC files and measures their dynamics
+Exec=flac-checker %F
+Icon=flac-checker
+Terminal=false
+Categories=AudioVideo;Audio;
+MimeType=audio/flac;audio/x-flac;
+StartupWMClass=flac-checker
