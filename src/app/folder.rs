@@ -10,7 +10,7 @@ use spekrust::analysis::Measurements;
 use spekrust::scan::Event;
 use spekrust::verdict::Verdict;
 use std::cmp::Ordering as Order;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::TryRecvError;
 
@@ -23,6 +23,11 @@ const COLUMNS: [&str; 7] = [
 pub(super) struct Folder {
     /// The path, or how many files it is.
     pub(super) name: String,
+    paths: Vec<PathBuf>,
+    /// Whether the folders inside are checked as well. Not at first: it may be a whole disk.
+    deep: bool,
+    /// Results from before `deep` was changed.
+    known: HashMap<PathBuf, State>,
     pub(super) rows: Vec<Row>,
     by_path: HashMap<PathBuf, usize>,
     /// Row numbers as shown.
@@ -39,6 +44,8 @@ pub(super) struct Folder {
 /// What the user wants from the dialog.
 pub(super) enum Action {
     Pick,
+    /// With the folders inside, or without.
+    Deep(bool),
     /// The number of the row.
     Open(usize),
     Compare([Row; 2]),
@@ -47,12 +54,37 @@ pub(super) enum Action {
 
 impl Folder {
     pub(super) fn new(ctx: &Context, paths: Vec<PathBuf>) -> Self {
+        Self::start(ctx, paths, false, HashMap::new())
+    }
+
+    /// The same paths, without checking again what is done.
+    pub(super) fn again(self, ctx: &Context, deep: bool) -> Self {
+        let mut known = self.known;
+        let done = |row: &Row| matches!(row.state, State::Checked(_));
+        let rows = self.rows.into_iter().filter(done);
+        known.extend(rows.map(|row| (row.path, row.state)));
+        let sort = self.sort;
+        Self {
+            sort,
+            ..Self::start(ctx, self.paths, deep, known)
+        }
+    }
+
+    fn start(
+        ctx: &Context,
+        paths: Vec<PathBuf>,
+        deep: bool,
+        known: HashMap<PathBuf, State>,
+    ) -> Self {
         let name = match paths.as_slice() {
             [path] => path.display().to_string(),
             _ => format!("{} files or folders", paths.len()),
         };
+        let done: HashSet<_> = known.keys().cloned().collect();
         Self {
             name,
+            paths: paths.clone(),
+            deep,
             rows: Vec::new(),
             by_path: HashMap::new(),
             order: Vec::new(),
@@ -60,7 +92,8 @@ impl Folder {
             selected: None,
             second: None,
             scroll_to_selected: false,
-            scan: Some(Scan::start(ctx, paths)),
+            scan: Some(Scan::start(ctx, paths, deep, done)),
+            known,
             message: None,
         }
     }
@@ -85,11 +118,16 @@ impl Folder {
         match event {
             Event::Found(files) => {
                 if files.is_empty() {
-                    self.message = Some("No music files found there.".into());
+                    let deeper = " There may be some in subfolders.";
+                    let more = if self.deep { "" } else { deeper };
+                    self.message = Some(format!("No music files found there.{more}"));
                 }
                 for path in files {
                     self.by_path.insert(path.clone(), self.rows.len());
-                    self.rows.push(Row::new(path));
+                    let known = self.known.get(&path).cloned();
+                    let mut row = Row::new(path);
+                    row.state = known.unwrap_or(State::Waiting);
+                    self.rows.push(row);
                 }
             }
             Event::Skipped(problem) => self.message = Some(problem),
@@ -354,27 +392,32 @@ pub(super) fn dialog(ctx: &Context, folder: &mut Option<Folder>, can_pick: bool)
         ui.set_width((screen.x - 36.0).min(width));
         ui.heading("Check a folder");
         ui.add_space(4.0);
-        let pick = ui.horizontal(|ui| {
+        let top = ui.horizontal(|ui| {
             let button = Button::new("Select folder…").min_size(vec2(120.0, 26.0));
             let pick = ui.add_enabled(can_pick, button).clicked();
+            let mut action = pick.then_some(Action::Pick);
             match folder {
                 Some(folder) => {
+                    let mut deep = folder.deep;
+                    if ui.checkbox(&mut deep, "Include subfolders").changed() {
+                        action = Some(Action::Deep(deep));
+                    }
                     ui.add(Label::new(RichText::new(&folder.name).strong()).truncate());
                 }
                 None => {
                     ui.weak("No folder selected");
                 }
             }
-            pick
+            action
         });
-        if pick.inner {
-            return Some(Action::Pick);
+        if top.inner.is_some() {
+            return top.inner;
         }
         if let Some(folder) = folder {
             // What is above and below the table needs about 170.
             return folder.contents(ui, (screen.y - 170.0).clamp(80.0, 480.0));
         }
-        ui.label("Checks all music files in it, also in the folders inside.");
+        ui.label("Checks all music files in it. Its subfolders can be included afterwards.");
         ui.add_space(8.0);
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
             ui.button("Close").clicked().then_some(Action::Close)

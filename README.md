@@ -78,6 +78,11 @@ The third button checks a whole folder, as does dropping one: a table shows the 
 the numbers for every file. Double-click a file to see its spectrogram. With Ctrl+click you
 can select a second one, and compare the two.
 
+Folders inside it are left out until you turn on "Include subfolders", so that opening a
+large drive does not check all of it. Files that are checked already are not checked again.
+The check goes on in the background, and "Stop" ends it. On the command line, `--scan`
+always includes subfolders.
+
 With a file from the folder open, the previous and the next one are at the bottom of the
 window: click them, or use the arrow keys.
 

@@ -5,6 +5,7 @@ mod support;
 use spekrust::analysis::{Channel, Checksum, Spectrogram, spectrogram};
 use spekrust::scan::{self, Event};
 use spekrust::verdict::{Report, Verdict};
+use std::collections::HashSet;
 use std::f64::consts::TAU;
 use std::path::Path;
 use std::sync::Mutex;
@@ -408,11 +409,17 @@ fn a_scan_finds_files_in_folders_once() {
     std::fs::copy(data("lossy.mp3"), &song).unwrap();
     let (found, checked) = (Mutex::new(vec![]), Mutex::new(vec![]));
     let paths = [dir.path().to_path_buf(), file.clone()];
-    scan::run(&paths, &AtomicBool::new(false), |event| match event {
-        Event::Found(files) => *found.lock().unwrap() = files,
-        Event::Checked(path, _) => checked.lock().unwrap().push(path),
-        Event::Skipped(problem) => panic!("{problem}"),
-    });
+    scan::run(
+        &paths,
+        true,
+        &HashSet::new(),
+        &AtomicBool::new(false),
+        |event| match event {
+            Event::Found(files) => *found.lock().unwrap() = files,
+            Event::Checked(path, _) => checked.lock().unwrap().push(path),
+            Event::Skipped(problem) => panic!("{problem}"),
+        },
+    );
     let both = [file, song];
     assert_eq!(found.into_inner().unwrap(), both);
     let mut checked = checked.into_inner().unwrap();

@@ -376,6 +376,34 @@ fn more_than_two_files_are_a_list() {
 }
 
 #[test]
+fn subfolders_are_only_checked_when_asked_for() {
+    let dir = files();
+    let inside = dir.path().join("inside");
+    std::fs::create_dir(&inside).unwrap();
+    std::fs::copy(dir.path().join("good.flac"), inside.join("deep.flac")).unwrap();
+    let mut window = start(vec![dir.path().to_path_buf()]);
+    let checked = |app: &App, count| {
+        let done = |f: &Folder| f.scan.is_none() && f.rows.len() == count;
+        app.folder.as_ref().is_some_and(done)
+    };
+    wait_until(&mut window, "checked", |app| checked(app, 3));
+    // If it were checked again, it would fail now.
+    let good = dir.path().join("good.flac");
+    std::fs::write(&good, "no music").unwrap();
+    click(&mut window, "Include subfolders");
+    wait_until(&mut window, "checked", |app| checked(app, 4));
+    let folder = window.state().folder.as_ref().unwrap();
+    let report = |name| {
+        let row = folder.rows.iter().find(|row| row.name == name);
+        row.unwrap().report().is_some()
+    };
+    assert!(report("deep.flac") && report("good.flac"));
+    assert!(!report("text.flac"));
+    click(&mut window, "Include subfolders");
+    wait_until(&mut window, "checked", |app| checked(app, 3));
+}
+
+#[test]
 fn an_empty_folder_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let mut window = start(vec![dir.path().to_path_buf()]);

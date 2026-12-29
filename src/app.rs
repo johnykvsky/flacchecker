@@ -24,6 +24,7 @@ use spekrust::scan::{self, Event};
 use spekrust::source::EXTENSIONS;
 use spekrust::spectrum::{self, Edge};
 use spekrust::verdict::{Report, Verdict, format_name, time};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -95,12 +96,12 @@ struct Scan {
 }
 
 impl Scan {
-    fn start(ctx: &Context, paths: Vec<PathBuf>) -> Self {
+    fn start(ctx: &Context, paths: Vec<PathBuf>, deep: bool, known: HashSet<PathBuf>) -> Self {
         let (sender, events) = channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let (ctx, stop) = (ctx.clone(), cancel.clone());
         std::thread::spawn(move || {
-            scan::run(&paths, &stop, |event| {
+            scan::run(&paths, deep, &known, &stop, |event| {
                 let _ = sender.send(event);
                 ctx.request_repaint_after(Duration::from_millis(60));
             });
@@ -164,7 +165,7 @@ impl View {
         // One from a folder may be checked already.
         let check = row.report().is_none().then(|| {
             row.state = State::Waiting;
-            Scan::start(ctx, vec![row.path.clone()])
+            Scan::start(ctx, vec![row.path.clone()], false, HashSet::new())
         });
         let mut view = Self {
             picture: draw(ctx, &row.path, channel),
@@ -390,6 +391,16 @@ impl App {
         self.place = None;
         self.folder = Some(Folder::new(&self.ctx, paths));
         self.show(Dialog::Folder);
+    }
+
+    /// The same folder with the folders inside, or without. Keeps what is checked already.
+    fn include_subfolders(&mut self, deep: bool) {
+        if let Some(mut old) = self.folder.take() {
+            old.stop();
+            self.place = None;
+            self.folder = Some(old.again(&self.ctx, deep));
+            self.ctx.request_repaint();
+        }
     }
 
     fn show(&mut self, dialog: Dialog) {
@@ -618,6 +629,7 @@ impl App {
                 match folder::dialog(ctx, &mut self.folder, self.picking.is_none()) {
                     None => {}
                     Some(Action::Pick) => self.pick(Purpose::Folder),
+                    Some(Action::Deep(deep)) => self.include_subfolders(deep),
                     Some(Action::Open(row)) => self.open_from_folder(row),
                     Some(Action::Compare(rows)) => self.compare(rows),
                     Some(Action::Close) => self.dialog = None,
