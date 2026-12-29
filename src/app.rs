@@ -681,6 +681,7 @@ impl App {
                 "In a folder, click a column title to sort. Ctrl+click selects a second file to compare.",
             );
             ui.label("With a file from a folder open, the arrow keys go to the next one.");
+            ui.label("Escape closes a dialog or a comparison. If there is none, it quits.");
             ui.add_space(8.0);
             let close = ui
                 .with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -837,6 +838,8 @@ impl eframe::App for App {
             && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))
         {
             self.close_pair();
+        } else if self.saving.is_none() && ui.input(|i| newly_pressed(i, Key::Escape)) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         } else if !ui.ctx().egui_wants_keyboard_input() {
             // As in the table, and as the names are placed at the bottom.
             let keys = [
@@ -888,6 +891,14 @@ impl eframe::App for App {
             eprintln!("Cannot remember the window size: {problem}");
         }
     }
+}
+
+/// Not true for a key that is held down: closing a dialog must not go on to quit.
+fn newly_pressed(input: &egui::InputState, wanted: Key) -> bool {
+    input.events.iter().any(|event| {
+        matches!(event, egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. }
+            if *key == wanted && modifiers.is_none())
+    })
 }
 
 /// Whether the curve is beside the picture and not below it, and the size of both.

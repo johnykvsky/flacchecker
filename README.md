@@ -72,6 +72,8 @@ The disk button, or Ctrl+S, saves the results as a PNG picture, also of a compar
 To compare two files, drop both, or select them with the second button. Both share the same
 scales, and clear differences are highlighted. Escape goes back.
 
+With no comparison or dialog open, Escape quits.
+
 ![Two files side by side: the original, and an MP3 made from it](screenshot-compare.png)
 
 The third button checks a whole folder, as does dropping one: a table shows the verdict and

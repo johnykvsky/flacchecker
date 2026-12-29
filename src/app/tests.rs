@@ -429,6 +429,34 @@ fn the_help_opens_and_closes_with_mouse_and_keys() {
     }
 }
 
+/// Presses Escape, or holds it if it is down already. Whether the app wants to quit then.
+fn escape_quits(window: &mut Window) -> bool {
+    window.key_down(Key::Escape);
+    window.step();
+    let mut views = window.output().viewport_output.values();
+    views.any(|view| view.commands.contains(&egui::ViewportCommand::Close))
+}
+
+#[test]
+fn escape_quits_when_nothing_is_left_to_close() {
+    let mut window = start(Vec::new());
+    press(&mut window, Key::F1);
+    assert!(!escape_quits(&mut window));
+    assert!(!help_is_open(window.state()));
+    assert!(!escape_quits(&mut window), "still held down");
+    window.key_up(Key::Escape);
+    window.run_steps(2);
+
+    // A picture is being saved.
+    let (_sender, result) = channel();
+    app(&mut window).saving = Some(result);
+    assert!(!escape_quits(&mut window));
+    window.key_up(Key::Escape);
+    window.run_steps(2);
+    app(&mut window).saving = None;
+    assert!(escape_quits(&mut window));
+}
+
 #[test]
 fn enter_on_the_help_button_opens_the_help() {
     let mut window = start(Vec::new());
