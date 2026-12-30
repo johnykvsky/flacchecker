@@ -90,20 +90,21 @@ window: click them, or use the arrow keys.
 
 ![The help: what each verdict and column means](screenshot-help.png)
 
-The music in the first two pictures is "The Decision" by Loyalty Freak Music (public domain,
-CC0). The fake and the MP3 were made from it for these pictures.
+The music in the pictures is "The Decision" by Loyalty Freak Music (public domain, CC0). The
+fake and the MP3 were made from it. So were the files in the folder, and their names are
+made up.
 
-## Use with mkvrust
+## Use with bluflac
 
-[mkvrust](https://github.com/johnykvsky/mkvrust) saves the lossless audio of Blu-ray, DVD and
+[bluflac](https://github.com/johnykvsky/bluflac) saves the lossless audio of Blu-ray, DVD and
 DVD-Audio discs as FLAC. It can start spekinfo after each rip to FLAC, and add the DR, loudness,
 peak and verdict of every track to the album's `info.txt`.
 
 This is off at first. To turn it on, set `spekrust_enabled = true` in
-`~/.config/mkvrust/config.toml`, or use `mkvrust rip --check` for a single rip.
-mkvrust still looks for a program with the old name, spekrust, so also write down where this
+`~/.config/bluflac/config.toml`, or use `bluflac rip --check` for a single rip.
+bluflac still looks for a program with the old name, spekrust, so also write down where this
 one is: `spekrust_path = "~/.local/bin/spekinfo"`.
-[More in its readme](https://github.com/johnykvsky/mkvrust#check-with-spekrust)
+[More in its readme](https://github.com/johnykvsky/bluflac#check-with-spekrust)
 
 ## Compared with Spek
 
