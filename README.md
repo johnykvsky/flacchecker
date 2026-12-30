@@ -1,5 +1,3 @@
-<img src="data/spekrust.svg" alt="" width="96">
-
 # spekrust
 
 Finds fake lossless music files, shows their spectrogram and measures their dynamics.
