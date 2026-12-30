@@ -93,6 +93,16 @@ window: click them, or use the arrow keys.
 The music in the first two pictures is "The Decision" by Loyalty Freak Music (public domain,
 CC0). The fake and the MP3 were made from it for these pictures.
 
+## Use with mkvrust
+
+[mkvrust](https://github.com/johnykvsky/mkvrust) saves the lossless audio of Blu-ray, DVD and
+DVD-Audio discs as FLAC. It can start spekrust after each rip to FLAC, and add the DR, loudness,
+peak and verdict of every track to the album's `info.txt`.
+
+This is off at first. To turn it on, set `spekrust_enabled = true` in
+`~/.config/mkvrust/config.toml`, or use `mkvrust rip --check` for a single rip.
+[More in its readme](https://github.com/johnykvsky/mkvrust#check-with-spekrust)
+
 ## Compared with Spek
 
 [Spek](https://github.com/alexkay/spek) is a well-known free program that draws the
