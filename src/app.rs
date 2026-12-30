@@ -19,11 +19,11 @@ use graphs::{
     Drawn, Scale, curve_colors, highest_curve, highest_picture, paint, show_curves, show_picture,
     show_values,
 };
-use spekrust::analysis::{self, Channel, Measurements, Spectrogram};
-use spekrust::scan::{self, Event};
-use spekrust::source::EXTENSIONS;
-use spekrust::spectrum::{self, Edge};
-use spekrust::verdict::{Report, Verdict, format_name, time};
+use spekinfo::analysis::{self, Channel, Measurements, Spectrogram};
+use spekinfo::scan::{self, Event};
+use spekinfo::source::EXTENSIONS;
+use spekinfo::spectrum::{self, Edge};
+use spekinfo::verdict::{Report, Verdict, format_name, time};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -589,7 +589,7 @@ impl App {
         if !parts.is_empty() {
             parts.push_str(" – ");
         }
-        let title = parts + "spekrust";
+        let title = parts + "spekinfo";
         if self.title != title {
             self.ctx
                 .send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -658,7 +658,7 @@ impl App {
     fn help(&mut self, ctx: &Context) {
         let modal = Modal::new(Id::unique("help")).show(ctx, |ui| {
             ui.set_max_width(540.0);
-            ui.heading("spekrust");
+            ui.heading("spekinfo");
             ui.label(PURPOSE);
             ui.label("Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.");
             ui.label("Files are only read, never changed.");

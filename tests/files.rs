@@ -2,9 +2,9 @@
 
 mod support;
 
-use spekrust::analysis::{Channel, Checksum, Spectrogram, spectrogram};
-use spekrust::scan::{self, Event};
-use spekrust::verdict::{Report, Verdict};
+use spekinfo::analysis::{Channel, Checksum, Spectrogram, spectrogram};
+use spekinfo::scan::{self, Event};
+use spekinfo::verdict::{Report, Verdict};
 use std::collections::HashSet;
 use std::f64::consts::TAU;
 use std::path::Path;

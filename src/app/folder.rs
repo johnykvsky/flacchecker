@@ -6,9 +6,9 @@ use eframe::egui::{
     Sense, Stroke, Ui, vec2,
 };
 use egui_extras::{Column, TableBuilder};
-use spekrust::analysis::Measurements;
-use spekrust::scan::Event;
-use spekrust::verdict::Verdict;
+use spekinfo::analysis::Measurements;
+use spekinfo::scan::Event;
+use spekinfo::verdict::Verdict;
 use std::cmp::Ordering as Order;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;

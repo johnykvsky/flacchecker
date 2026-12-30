@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measures how often spekrust is right.
+"""Measures how often spekinfo is right.
 
     make build
     calibration/calibrate.py FOLDER_WITH_GENUINE_FLACS
@@ -57,7 +57,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("folder", type=Path)
     parser.add_argument("--limit", type=int, default=40)
-    program = Path(__file__).parent.parent / "target/release/spekrust"
+    program = Path(__file__).parent.parent / "target/release/spekinfo"
     parser.add_argument("--program", type=Path, default=program)
     args = parser.parse_args()
     files = sorted(f for f in args.folder.rglob("*") if f.suffix.lower() == ".flac")

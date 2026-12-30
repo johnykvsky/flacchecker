@@ -2832,8 +2832,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "spekrust"
-version = "0.0.5"
+name = "spekinfo"
+version = "0.0.6"
 dependencies = [
  "ape-decoder",
  "claxon",

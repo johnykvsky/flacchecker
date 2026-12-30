@@ -1,7 +1,7 @@
 # Installs for the current user by default. For everyone:
 #   make build && sudo make install PREFIX=/usr/local
 PREFIX ?= $(HOME)/.local
-BIN     = target/release/spekrust
+BIN     = target/release/spekinfo
 SHARE   = $(DESTDIR)$(PREFIX)/share
 FILE   ?=
 
@@ -32,15 +32,15 @@ check: lint test ## What CI runs: do this before a push
 # Doesn't build by itself, so that "sudo make install" never runs cargo as root.
 install: ## Install the built app, menu entry and icon
 	@test -x $(BIN) || { echo "Run 'make build' first."; exit 1; }
-	install -Dm755 $(BIN) "$(DESTDIR)$(PREFIX)/bin/spekrust"
-	install -Dm644 data/spekrust.svg "$(SHARE)/icons/hicolor/scalable/apps/spekrust.svg"
+	install -Dm755 $(BIN) "$(DESTDIR)$(PREFIX)/bin/spekinfo"
+	install -Dm644 data/spekinfo.svg "$(SHARE)/icons/hicolor/scalable/apps/spekinfo.svg"
 	install -d "$(SHARE)/applications"
-	sed 's|^Exec=spekrust|Exec=$(PREFIX)/bin/spekrust|' data/spekrust.desktop > "$(SHARE)/applications/spekrust.desktop"
+	sed 's|^Exec=spekinfo|Exec=$(PREFIX)/bin/spekinfo|' data/spekinfo.desktop > "$(SHARE)/applications/spekinfo.desktop"
 	@$(MAKE) --no-print-directory refresh
 
 uninstall: ## Remove what install added (settings are kept)
-	rm -f "$(DESTDIR)$(PREFIX)/bin/spekrust" "$(SHARE)/applications/spekrust.desktop" \
-	  "$(SHARE)/icons/hicolor/scalable/apps/spekrust.svg"
+	rm -f "$(DESTDIR)$(PREFIX)/bin/spekinfo" "$(SHARE)/applications/spekinfo.desktop" \
+	  "$(SHARE)/icons/hicolor/scalable/apps/spekinfo.svg"
 	@$(MAKE) --no-print-directory refresh
 
 # Tells the desktop about the change. Skipped for staged installs. An icon cache

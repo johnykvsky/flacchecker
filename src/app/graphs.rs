@@ -5,9 +5,9 @@ use eframe::egui::{
     self, Align, Color32, ColorImage, Context, FontId, Rect, Sense, Stroke, TextureHandle,
     TextureOptions, Ui, pos2, vec2,
 };
-use spekrust::analysis::Spectrogram;
-use spekrust::spectrum;
-use spekrust::verdict::time;
+use spekinfo::analysis::Spectrogram;
+use spekinfo::spectrum;
+use spekinfo::verdict::time;
 
 /// What the colours of the picture show, in dB. Below there is only rounding
 /// noise, above nearly nothing.

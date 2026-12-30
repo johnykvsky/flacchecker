@@ -1,7 +1,7 @@
-//! `spekrust --scan`: the same checks without a window.
+//! `spekinfo --scan`: the same checks without a window.
 
-use spekrust::scan::{self, Event};
-use spekrust::verdict::{Report, Verdict, format_name, time};
+use spekinfo::scan::{self, Event};
+use spekinfo::verdict::{Report, Verdict, format_name, time};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::PathBuf;
@@ -12,9 +12,9 @@ pub const HELP: &str = "\
 Finds fake lossless music files and measures their dynamics.
 Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 
-  spekrust [FILE or FOLDER]...           open the window
-  spekrust --scan FILE or FOLDER...      print the results
-  spekrust --scan --json FILE or FOLDER...
+  spekinfo [FILE or FOLDER]...           open the window
+  spekinfo --scan FILE or FOLDER...      print the results
+  spekinfo --scan --json FILE or FOLDER...
                                          one JSON object per line
 
 Exit code of --scan: 0 all fine, 1 something was found, 2 a file could not be

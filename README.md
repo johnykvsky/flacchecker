@@ -1,10 +1,10 @@
-# spekrust
+# spekinfo
 
 Finds fake lossless music files, shows their spectrogram and measures their dynamics.
 Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 
-[![CI](https://github.com/johnykvsky/spekrust/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnykvsky/spekrust/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjohnykvsky%2Fspekrust%2Fmain%2FCargo.toml&query=%24.package.version&prefix=v&label=version&color=brightgreen)
+[![CI](https://github.com/johnykvsky/spekinfo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/johnykvsky/spekinfo/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjohnykvsky%2Fspekinfo%2Fmain%2FCargo.toml&query=%24.package.version&prefix=v&label=version&color=brightgreen)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 ![Rust 1.97.1+](https://img.shields.io/badge/rust-1.97.1%2B-orange)
 ![Platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey)
@@ -12,8 +12,8 @@ Reads FLAC, WavPack, APE, ALAC, WAV, AIFF, MP3, AAC and Ogg Vorbis.
 
 ![One file: the verdict, the numbers behind it, and the spectrogram of a fake](screenshot.png)
 
-**spekrust or [Spek](https://github.com/alexkay/spek)?** Spek draws a spectrogram and leaves
-the judging to you. spekrust draws one too, but also tells whether the file is a fake, checks
+**spekinfo or [Spek](https://github.com/alexkay/spek)?** Spek draws a spectrogram and leaves
+the judging to you. spekinfo draws one too, but also tells whether the file is a fake, checks
 it for damage, measures DR and loudness, compares two files side by side, and does whole
 folders at once. Spek reads more formats and has more settings for the picture.
 [More, with a benchmark](#compared-with-spek)
@@ -53,9 +53,9 @@ MP3 files with 320 kbit/s.
 
 ## Usage
 
-    spekrust [FILE or FOLDER]...           open the window
-    spekrust --scan FILE or FOLDER...      print the results
-    spekrust --scan --json FILE or FOLDER...
+    spekinfo [FILE or FOLDER]...           open the window
+    spekinfo --scan FILE or FOLDER...      print the results
+    spekinfo --scan --json FILE or FOLDER...
 
 Drop a file on the window, or open it with the first button. Point at the spectrogram to
 see time, frequency and loudness there. The line near its top is the highest frequency that
@@ -96,11 +96,13 @@ CC0). The fake and the MP3 were made from it for these pictures.
 ## Use with mkvrust
 
 [mkvrust](https://github.com/johnykvsky/mkvrust) saves the lossless audio of Blu-ray, DVD and
-DVD-Audio discs as FLAC. It can start spekrust after each rip to FLAC, and add the DR, loudness,
+DVD-Audio discs as FLAC. It can start spekinfo after each rip to FLAC, and add the DR, loudness,
 peak and verdict of every track to the album's `info.txt`.
 
 This is off at first. To turn it on, set `spekrust_enabled = true` in
 `~/.config/mkvrust/config.toml`, or use `mkvrust rip --check` for a single rip.
+mkvrust still looks for a program with the old name, spekrust, so also write down where this
+one is: `spekrust_path = "~/.local/bin/spekinfo"`.
 [More in its readme](https://github.com/johnykvsky/mkvrust#check-with-spekrust)
 
 ## Compared with Spek
@@ -110,10 +112,10 @@ spectrogram of an audio file. It is written in C++, uses FFmpeg and wxWidgets, a
 runs on Windows, macOS and BSD. Its latest release, 0.8.5, is from January 2023, and the
 latest change to its code from July 2023 (as of December 2026).
 
-spekrust is inspired by Spek, and its name is a nod to it. It is a separate program, with
+spekinfo is inspired by Spek, and its name is a nod to it. It is a separate program, with
 no shared code and no connection to that project.
 
-| | spekrust | Spek |
+| | spekinfo | Spek |
 |---|---|---|
 | Purpose | Tells whether a file is really lossless | Shows a spectrogram, you judge it |
 | Formats | [The common ones](#formats), lossless and lossy | Nearly every audio format |
@@ -125,7 +127,7 @@ no shared code and no connection to that project.
 
 Time to read one file and calculate a spectrogram with 900 columns, without a window:
 
-| File | spekrust | Spek | spekrust, CPU time | Spek, CPU time |
+| File | spekinfo | Spek | spekinfo, CPU time | Spek, CPU time |
 |---|--:|--:|--:|--:|
 | 8 s, 16bit/44.1kHz | 23 ms | 21 ms | 20 ms | 65 ms |
 | 4 min, 16bit/44.1kHz | 197 ms | 157 ms | 190 ms | 277 ms |
@@ -134,7 +136,7 @@ Time to read one file and calculate a spectrogram with 900 columns, without a wi
 | 4 min, 32bit/44.1kHz | 323 ms | 213 ms | 310 ms | 344 ms |
 | 1 hour, 16bit/44.1kHz | 2.9 s | 2.3 s | 2.9 s | 3.8 s |
 
-Spek is faster because it uses two threads. spekrust uses one, and less CPU time in
+Spek is faster because it uses two threads. spekinfo uses one, and less CPU time in
 total. It needed 6 MB of memory, Spek about 53 MB.
 
 The full check, which Spek does not have, takes 1.1 seconds for a 4 minute CD track, and
@@ -143,7 +145,7 @@ The full check, which Spek does not have, takes 1.1 seconds for a 4 minute CD tr
 Measured with FLAC files in December 2026 on a Ryzen 7 5800H: the median of 5 to 15 runs, with generated
 noise and the files already in memory. Spek was version 0.8.5 from its repository, with
 its default settings and one change: a function that is gone from FFmpeg 9 was replaced by
-its successor. Spek analyses one channel, spekrust both.
+its successor. Spek analyses one channel, spekinfo both.
 
 ## Accuracy
 
@@ -189,11 +191,11 @@ The limits are at the top of `src/verdict.rs`.
 
 ## Download
 
-[Releases](https://github.com/johnykvsky/spekrust/releases) have a build for x86-64, made on
+[Releases](https://github.com/johnykvsky/spekinfo/releases) have a build for x86-64, made on
 Ubuntu 24.04: it needs glibc 2.39 or newer, and OpenGL. To install it for the current user,
 with `~/.local/bin` in your `PATH`:
 
-    tar -xzf spekrust-*-linux-x86_64.tar.gz -C ~/.local --strip-components=1
+    tar -xzf spekinfo-*-linux-x86_64.tar.gz -C ~/.local --strip-components=1
     update-desktop-database ~/.local/share/applications
 
 ## Build and install

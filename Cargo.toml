@@ -1,6 +1,6 @@
 [package]
-name = "spekrust"
-version = "0.0.5"
+name = "spekinfo"
+version = "0.0.6"
 edition = "2024"
 # What wavicle 0.2 needs. CI checks that this version still builds.
 rust-version = "1.97.1"

@@ -42,7 +42,7 @@ jobs:
             echo "::error::v$version exists already: raise the version in Cargo.toml"; exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "NAME=spekrust-$version-linux-x86_64" >> "$GITHUB_ENV"
+          echo "NAME=spekinfo-$version-linux-x86_64" >> "$GITHUB_ENV"
 
       - name: Install Rust
         run: |
@@ -55,9 +55,9 @@ jobs:
           make build
           make install DESTDIR="$PWD/dist/$NAME" PREFIX=
           # `make install` writes the full path of the program, which is not known here.
-          install -m644 data/spekrust.desktop "dist/$NAME/share/applications/"
-          install -Dm644 LICENSE "dist/$NAME/share/licenses/spekrust/LICENSE"
-          "dist/$NAME/bin/spekrust" --version
+          install -m644 data/spekinfo.desktop "dist/$NAME/share/applications/"
+          install -Dm644 LICENSE "dist/$NAME/share/licenses/spekinfo/LICENSE"
+          "dist/$NAME/bin/spekinfo" --version
           cd dist
           tar --owner=0 --group=0 -czf "$NAME.tar.gz" "$NAME"
           sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256"
@@ -68,7 +68,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v$VERSION" "dist/$NAME.tar.gz" "dist/$NAME.tar.gz.sha256" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "spekrust $VERSION" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "spekinfo $VERSION" --generate-notes
 
       - name: Delete old releases
         env:

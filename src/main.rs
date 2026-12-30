@@ -12,11 +12,11 @@ use std::process::ExitCode;
 
 /// Also the name of the .desktop file and its StartupWMClass, so that desktops
 /// find the icon.
-const APP_ID: &str = "spekrust";
+const APP_ID: &str = "spekinfo";
 
 /// For X11 when the app is not installed. Made from the .svg with
 /// `rsvg-convert -w 128 -h 128`.
-const ICON: &[u8] = include_bytes!("../data/spekrust.png");
+const ICON: &[u8] = include_bytes!("../data/spekinfo.png");
 
 fn main() -> ExitCode {
     let (mut scan, mut json, mut only_paths) = (false, false, false);
@@ -57,7 +57,7 @@ fn main() -> ExitCode {
         state.set_aside();
     }
     let mut viewport = ViewportBuilder::default()
-        .with_title("spekrust")
+        .with_title("spekinfo")
         .with_app_id(APP_ID);
     viewport = state
         .value
