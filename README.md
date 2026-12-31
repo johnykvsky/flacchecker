@@ -100,11 +100,11 @@ made up.
 DVD-Audio discs as FLAC. It can start spekinfo after each rip to FLAC, and add the DR, loudness,
 peak and verdict of every track to the album's `info.txt`.
 
-This is off at first. To turn it on, set `spekrust_enabled = true` in
+This is off at first. To turn it on, set `spekinfo_enabled = true` in
 `~/.config/bluflac/config.toml`, or use `bluflac rip --check` for a single rip.
-bluflac still looks for a program with the old name, spekrust, so also write down where this
-one is: `spekrust_path = "~/.local/bin/spekinfo"`.
-[More in its readme](https://github.com/johnykvsky/bluflac#check-with-spekrust)
+If spekinfo is not in `PATH` or `~/.local/bin`, also write down where it is:
+`spekinfo_path = "~/apps/spekinfo"`.
+[More in its readme](https://github.com/johnykvsky/bluflac#check-with-spekinfo)
 
 ## Compared with Spek
 
